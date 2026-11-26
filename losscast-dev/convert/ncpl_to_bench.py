@@ -37,17 +37,17 @@ def conf_get(conf: dict, key: str, default=None):
 # NCPL reports model_size in MB (e.g., 1208.8 MB ≈ 1.2B params).
 # Keys are model_size in MB (rounded).
 MARIN_ARCHS = {
-    # ~130M params
-    135: {"n_layers": 32, "d_model": 512, "n_heads": 8, "d_ff": 1365, "vocab_size": 32000},
-    # ~300M params
-    302: {"n_layers": 32, "d_model": 768, "n_heads": 12, "d_ff": 2048, "vocab_size": 32000},
-    # ~520M params
-    537: {"n_layers": 32, "d_model": 1024, "n_heads": 16, "d_ff": 2730, "vocab_size": 32000},
-    # ~1.2B params
-    1209: {"n_layers": 32, "d_model": 1536, "n_heads": 24, "d_ff": 4096, "vocab_size": 32000},
+    # Marin optimizer-sweep Llama models: 32 layers, head_dim 64, FFN 4d (SwiGLU), untied embeddings,
+    # Llama-3 tokenizer (vocab 128,256). v0 had d_ff = 8/3 d and vocab 32000; fixed in v1 (fix_marin_arch.py).
+    # ~130M non-embedding params
+    135: {"n_layers": 32, "d_model": 512, "n_heads": 8, "d_ff": 2048, "vocab_size": 128256},
+    # ~300M
+    302: {"n_layers": 32, "d_model": 768, "n_heads": 12, "d_ff": 3072, "vocab_size": 128256},
+    # ~520M
+    537: {"n_layers": 32, "d_model": 1024, "n_heads": 16, "d_ff": 4096, "vocab_size": 128256},
+    # ~1.2B
+    1209: {"n_layers": 32, "d_model": 1536, "n_heads": 24, "d_ff": 6144, "vocab_size": 128256},
 }
-
-# Approx param count for each arch (for split logic)
 MARIN_PARAMS = {135: 130e6, 302: 300e6, 537: 520e6, 1209: 1200e6}
 
 
@@ -183,7 +183,10 @@ def convert_marin_row(row: dict, idx: int) -> tuple[str, dict, dict] | None:
     # Actually, NCPL "data size" might already be in tokens-equivalent GB
     # Let's compute from max_step * batch_size instead
     batch_size = conf_get(conf, "batch size", 256)
-    seq_len = conf_get(conf, "block_size", 2048) or 2048
+    # Marin's optimizer sweeps use sequence length 4096. NCPL's "block_size" is SOAP's preconditioner block
+    # size, not the sequence length (v0 read it as seq_len; fixed in v1, see fix_marin_seq_len.py).
+    seq_len = 4096
+    soap_block_size = conf_get(conf, "block_size", None)
     max_step = row.get("max_step", 0)
     tokens_total = batch_size * seq_len * max_step
 
@@ -204,10 +207,11 @@ def convert_marin_row(row: dict, idx: int) -> tuple[str, dict, dict] | None:
             "beta2": conf_get(conf, "beta2", 0.95),
             "eps": interpret_epsilon(conf_get(conf, "epsilon")),
             "grad_clip": conf_get(conf, "max_grad_norm", 1.0),
+            **({"block_size": soap_block_size} if soap_block_size else {}),
         },
         "data": {
             "dataset": "dolma",
-            "tokenizer": "EleutherAI/gpt-neox-20b",
+            "tokenizer": "meta-llama/Meta-Llama-3.1-8B",
             "eval_dataset": "c4_en",
             "seq_len": seq_len,
             "batch_tokens": batch_size * seq_len,

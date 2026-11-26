@@ -1,0 +1,19 @@
+{
+ "family": "A-MARIN-NCC",
+ "config_id": "4ba0d1f361a1",
+ "seed": 1,
+ "split": "public",
+ "code_repo": "github.com/marin-community/marin",
+ "code_commit": "7f11f92f2da1dccdce2e05d3dfdb9dc9c3627b78",
+ "code_kind": "rewrite",
+ "fleet_code": "fleet/tpu/lc_train.py",
+ "hardware": "TPU v4-64",
+ "spec_run_id": "ncc-adamw-130m-s1",
+ "store_path": "$LOSSCAST_GCS_ROOT/public/ncc-adamw-130m-s1/",
+ "resumes": [],
+ "errors": [],
+ "reference": "sweep-130m-2B-adamw0848aelr0.008-wd0.1-minlr0-warmup2000-b10.9-b-413f1 (final 3.5291) / adamw5098e9 (eps 1e-20, final 3.5291)",
+ "notes": [
+  "step keys = optimizer updates completed; no step-0 eval (Levanter evaluates only after updates)"
+ ]
+}

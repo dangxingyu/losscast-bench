@@ -5,11 +5,14 @@
     "n_layers": 32,
     "d_model": 768,
     "n_heads": 12,
-    "d_ff": 2048,
-    "vocab_size": 32000,
+    "d_ff": 3072,
+    "vocab_size": 128256,
     "activation": "swiglu",
     "norm_type": "rmsnorm",
-    "rope": true
+    "rope": true,
+    "head_dim": 64,
+    "n_kv_heads": 12,
+    "tied_embeddings": false
   },
   "optimizer": {
     "name": "kron",
@@ -23,11 +26,11 @@
   },
   "data": {
     "dataset": "dolma",
-    "tokenizer": "EleutherAI/gpt-neox-20b",
+    "tokenizer": "meta-llama/Meta-Llama-3.1-8B",
     "eval_dataset": "c4_en",
-    "seq_len": 2048,
-    "batch_tokens": 262144,
-    "tokens_total": 12079333376
+    "seq_len": 4096,
+    "batch_tokens": 524288,
+    "tokens_total": 24158666752
   },
   "schedule": {
     "lr_schedule": "cosine",
@@ -38,5 +41,7 @@
   },
   "eval_interval": 1000,
   "precision": "bf16",
-  "n_params": 300000000.0
+  "n_params": 300000000.0,
+  "n_params_nonembed": 302039808,
+  "n_params_total": 499041024
 }

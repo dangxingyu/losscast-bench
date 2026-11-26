@@ -5,11 +5,14 @@
     "n_layers": 32,
     "d_model": 1024,
     "n_heads": 16,
-    "d_ff": 2730,
-    "vocab_size": 32000,
+    "d_ff": 4096,
+    "vocab_size": 128256,
     "activation": "swiglu",
     "norm_type": "rmsnorm",
-    "rope": true
+    "rope": true,
+    "head_dim": 64,
+    "n_kv_heads": 16,
+    "tied_embeddings": false
   },
   "optimizer": {
     "name": "scion",
@@ -22,11 +25,11 @@
   },
   "data": {
     "dataset": "dolma",
-    "tokenizer": "EleutherAI/gpt-neox-20b",
+    "tokenizer": "meta-llama/Meta-Llama-3.1-8B",
     "eval_dataset": "c4_en",
-    "seq_len": 2048,
-    "batch_tokens": 524288,
-    "tokens_total": 10736369664
+    "seq_len": 4096,
+    "batch_tokens": 1048576,
+    "tokens_total": 21472739328
   },
   "schedule": {
     "lr_schedule": "linear",
@@ -37,5 +40,7 @@
   },
   "eval_interval": 1000,
   "precision": "bf16",
-  "n_params": 520000000.0
+  "n_params": 520000000.0,
+  "n_params_nonembed": 536937472,
+  "n_params_total": 799605760
 }

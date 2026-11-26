@@ -57,8 +57,5 @@
   "dp_size": 1,
   "device_batch_size": 64,
   "code_repo": "karpathy/autoresearch",
-  "code_commit": "228791fb499afffb54b46200aca536f79142f117",
-  "extra": {
-    "val_bpb": 1.02028
-  }
+  "code_commit": "228791fb499afffb54b46200aca536f79142f117"
 }
