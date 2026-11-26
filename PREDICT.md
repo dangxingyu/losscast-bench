@@ -1,74 +1,86 @@
-# Building a Loss Predictor for LossCast-Bench
+# Building a loss predictor for LossCast-Bench
 
-You are an agent (or human) that wants to predict LLM pretraining loss curves. Follow these steps to get started, build a predictor, evaluate it, and submit to the leaderboard.
+This guide is for an agent or a person who wants to build a predictor, measure it honestly on the public data,
+and submit it to the hidden test. The rules referenced here are in [spec/EVAL_SPEC.md](spec/EVAL_SPEC.md); the LLM
+tiers are in [spec/LLM_TRACK.md](spec/LLM_TRACK.md).
 
-## Prerequisites
+## 1. Install
 
 ```bash
-git clone https://github.com/xingyudang/losscast-bench.git
+git clone https://github.com/dangxingyu/losscast-bench.git
 cd losscast-bench
-pip install -e .
+pip install -e ".[xgboost]"
 ```
 
-## Understanding the Task
+## 2. The task
 
-You receive a `RunConfig` — a JSON object describing a full training recipe (model architecture, optimizer, data, schedule). You must predict the training loss at every eval checkpoint.
+A predictor is a function from one run's recipe to its loss curve:
+
+- input: `config.json` (model, optimizer, data, schedule, eval steps) and, when present, `model.py` and
+  `optimizer.py` as text;
+- output: a loss value (nats) for **every** eval step of the run.
 
 ```python
 from losscast_bench.data import load_split
 
-configs, ground_truths = load_split("train")
-example = configs[0]
-print(example.run_id)           # e.g. "alice_350m_c4_cosine"
-print(example.model.arch)       # e.g. "transformer"
-print(example.model.n_layers)   # e.g. 24
-print(example.eval_steps)       # [500, 1000, 1500, ..., 50000]
+configs, truths = load_split("train")
+c = configs[0]
+print(c.run_id, c.model.n_layers, c.model.d_model, c.optimizer.name, c.optimizer.lr)
+print(c.eval_steps[:5], "...", c.eval_steps[-1])
 ```
 
-Your predictor must output a loss value for **every step** in `config.eval_steps`.
-Submissions that miss required runs or eval checkpoints fail validation and are
-not scored by default.
+Loss levels depend on the tokenizer and the eval set, so a predictor must use `data.tokenizer` and
+`data.eval_dataset`: Marin runs report C4-en eval loss with the Llama-3 tokenizer, StepLaw and nanochat runs
+report training loss on their own corpora.
 
-## Available Data
+## 3. Use the splits the way the leaderboard does
 
-### Structured data (JSON)
+| Split | Use it for | Do not |
+|---|---|---|
+| `train` | fitting and all model selection for numbers you call clean | |
+| `val` | tuning, debugging, sanity checks | call a val-selected val number clean |
+| hidden `test` | the leaderboard | (you never see it) |
 
-```python
-from losscast_bench.data import load_split
+`val` is a pure scale extrapolation for the NCPL part (train <= 430M params, val > 430M) and a depth
+extrapolation for nanochat (train d8/d12, val d18/d24). To get a clean val number, make every choice on an
+internal split of `train` that mimics this shift, for example fit on runs <= 300M params and select on
+300M-430M runs, then report val once. Write `val-selected` next to any val number that used val for a choice.
+For the test submission you may fit on `train` and `val`.
 
-# Training set: build your predictor on this
-train_configs, train_gt = load_split("train")
+## 4. Score locally with the v1 metrics
 
-# Validation set: tune hyperparameters, check generalization
-val_configs, val_gt = load_split("val")
-```
-
-Key fields in each `RunConfig`:
-- `model`: arch, n_layers, d_model, n_heads, head_dim, d_ff, vocab_size, activation, norm_type, rope, n_kv_heads, tied_embeddings
-- `optimizer`: name, lr, weight_decay, beta1, beta2, eps, grad_clip, mup
-- `data`: dataset, tokenizer, seq_len, batch_tokens, tokens_total, mix, eval_dataset
-- `schedule`: lr_schedule, warmup_steps, total_steps, cooldown_steps, final_lr_ratio
-- Top-level: eval_interval, hardware, precision, dp_size, tp_size
-- Derived: `model.n_params_approx` (approximate non-embedding parameter count)
-
-### Code layer (optional, for agent-based approaches)
-
-Each run directory may include `model.py` and `optimizer.py` source files:
 ```bash
-ls data/train/
-# alice_350m_c4_cosine/  bob_1b_pile_wsd/  ...
-
-cat data/train/alice_350m_c4_cosine/model.py
-# Self-contained PyTorch model with exact architecture + init
+# predictions.json: {"runs": [{"run_id": ..., "predictions": {"<step>": loss, ...}}, ...]}
+losscast-score -p predictions.json --split val                      # v1 metrics per source, with 95% CIs
+losscast-score -p predictions.json --split val -o results.json      # also write JSON
+losscast-score -p mine.json --compare other.json --split val        # paired bootstrap, mine - other
+losscast-score -p preds.json --split val --families ncpl_marin,ncpl_steplaw   # score a subset of sources
 ```
+(`losscast-score` is `scripts/score_v1.py`; the v0 command `losscast-eval` still prints the legacy pooled metrics.)
 
-These files contain implementation details the JSON can't capture: per-layer init scaling, custom attention patterns, non-standard activations. If your predictor can reason about code, this is additional signal.
+The grid to predict is `config.eval_steps`. For public runs loaded with `load_split`, it is the logged grid
+(the keys of `losses.json`); on the hidden test it is the `eval_steps` list in each request.
 
-## Building a Predictor
+The v1 metrics (EVAL_SPEC section 3), per run and then averaged with equal weight per run within each source:
 
-Your predictor is a function: `RunConfig → dict[int, float]` (step → predicted loss).
+| Metric | Definition |
+|---|---|
+| Curve MAE (primary) | mean \|prediction - truth\| over checkpoints in the last 90% of training |
+| Final MAE / RMSE | error at the last checkpoint |
+| Final rho | Spearman correlation of predicted vs true final loss within a source / family |
+| Huber (delta = 0.01) | as v0, over the last 90%; kept for continuity |
+| Floor | on 2-seed data: mean \|seed1 - seed2\| / 2, the error of a perfect predictor |
 
-### Baseline: Chinchilla scaling law
+Scoring is fail-closed: a prediction file that misses any run or any eval step, or has a non-finite or
+non-positive value, is not scored. To compare two predictors, use the paired bootstrap in the scorer
+and write "better" only when the paired 95% interval excludes zero.
+
+## 5. Baselines to start from
+
+`losscast_bench/baselines/` has Chinchilla (fixed and refit), gradient-boosted trees on config features, PCA on
+log-residual curves plus trees, a two-stage model and an MLP. [baselines/README.md](baselines/README.md) has
+their v1 val numbers with train-only selection, our run of NCPL's released checkpoint, and the v0 numbers
+(labeled val-selected).
 
 ```python
 from losscast_bench.baselines.chinchilla import predict_batch
@@ -76,98 +88,45 @@ from losscast_bench.data import load_split
 from losscast_bench.schema import save_predictions
 
 val_configs, _ = load_split("val")
-preds = predict_batch(val_configs)
-save_predictions(preds, "chinchilla_preds.json")
+save_predictions(predict_batch(val_configs), "chinchilla_val.json")
 ```
 
-This baseline uses `L(N,D) = E + A/N^α + B/D^β` and ignores optimizer, schedule, and architecture details. You should beat it.
+## 6. Submit to the hidden test
 
-### Writing your own predictor
+The hidden test contains configs whose curves were never published, trained by us with two seeds each. You
+submit code; the eval server runs it.
 
-```python
-from losscast_bench.schema import RunConfig, RunPrediction
-
-def predict_run(config: RunConfig) -> RunPrediction:
-    predictions = {}
-    for step in config.eval_steps:
-        # Your prediction logic here
-        # Inputs available: config.model.*, config.optimizer.*, config.data.*, config.schedule.*
-        predicted_loss = your_model(config, step)
-        predictions[step] = predicted_loss
-    return RunPrediction(run_id=config.run_id, predictions=predictions)
-
-def predict_batch(configs: list[RunConfig]) -> list[RunPrediction]:
-    return [predict_run(c) for c in configs]
+A submission is a directory:
 ```
-
-### Approaches to consider
-
-- **Parametric scaling laws**: extend Chinchilla with optimizer/schedule terms
-- **Neural predictors**: train a network that takes config features → loss curve
-- **Gaussian processes / Bayesian**: model uncertainty over loss trajectories
-- **Few-shot / in-context learning**: use an LLM to predict loss given examples
-- **Code-reading agents**: parse model.py to extract features the JSON misses
-- **Test-time training**: given a partially observed curve (small-scale run), fit and extrapolate
-
-## Evaluating Locally
-
-```bash
-# Evaluate on validation set (loads configs + ground truth from per-run directories)
-losscast-eval --split val -p my_predictions.json
-
-# Or specify files explicitly
-losscast-eval -p my_predictions.json -g ground_truth.json -c configs.json
-
-# With extrapolation scoring
-losscast-eval --split val -p my_predictions.json --extrap-threshold 50e9
-
-# Per-run breakdown
-losscast-eval --split val -p my_predictions.json --format table --verbose
-
-# JSON output for programmatic use
-losscast-eval --split val -p my_predictions.json --format json -o results.json
-
-# Debug only: inspect metrics for an incomplete file
-losscast-eval --split val -p partial_predictions.json --allow-invalid
+my_predictor/
+  predict.py          python predict.py --requests requests.jsonl --public-data DIR --out predictions.json
+  requirements.txt    pinned versions (or a container image digest)
+  submission.json     name, authors, track (model | T0 | T1 | T2), data used for fitting,
+                      whether val was used for selection; for LLM tracks the model id
+  ...                 fitted weights, etc.
 ```
-
-### Metrics
-
-| Metric | What it measures |
-|---|---|
-| **Huber (δ=0.01)** | Primary ranking metric. Robust to outliers. |
-| **R²** | Explained variance across all (run, step) pairs. |
-| **Final Huber** | Accuracy on final loss only. |
-| **Curve MAPE** | Mean absolute percentage error across full curve. |
-| **Extrap Huber** | Accuracy on runs beyond training compute frontier. |
-
-See `docs/metrics.md` for full details.
-
-## Submitting to Leaderboard
-
-The test set is fully hidden (configs and ground truth not published). You submit your **predictor function**, not predictions for specific configs.
-
-Submission format (details TBD as eval server is set up):
-```python
-# Your submission must expose this interface:
-def predict(config: dict) -> dict:
-    """
-    Input: a RunConfig as a dict (same schema as config.json entries)
-    Output: {"step": loss, ...} for every eval step
-    """
-    ...
+Each line of `requests.jsonl` is one hidden config:
+```json
+{"request_id": "q_7f3a...", "family": "A-MARIN", "config": {"model": {...}, "optimizer": {...}, "data": {...},
+ "schedule": {...}}, "files": {"model.py": "...", "optimizer.py": "..."}, "eval_steps": [0, 1000, ...]}
 ```
+Write `predictions.json` keyed by `request_id`. The server runs `predict.py` with no network, 4 CPU cores,
+16 GB of memory and 2 CPU-hours in total, then releases family-level metrics with confidence intervals and the
+seed floor. Per-config errors are never released. One test evaluation per submitter per 7 days; every
+evaluation is listed.
 
-The eval server will:
-1. Load hidden test configs
-2. Call your `predict()` function on each config
-3. Score predictions against hidden ground truth
-4. Report metrics on the leaderboard
+## 7. LLM-agent predictors
 
-## Tips
+If your predictor is an LLM agent, submit it to the LLM-predictor track instead: T0 (read and reason only),
+T1 (plus Python in a CPU sandbox; no training of the target model or any proxy), or T2 (plus a metered budget of
+pilot runs). Each tier is ranked separately with tokens and wall time per prediction. See
+[spec/LLM_TRACK.md](spec/LLM_TRACK.md).
 
-- The training set is small but growing. Overfitting is a real risk — use the val set.
-- `model.n_params_approx` is a useful derived feature, but don't rely on it alone.
-- Loss curves have structure: they decrease roughly as a power law, with warmup phase and schedule-dependent cooldown.
-- The test set includes distributional shift: architectures, optimizers, and scales not seen in training. Generalization matters more than memorization.
-- If you're using an LLM as your predictor, the code layer (model.py) contains rich signal that isn't in the JSON.
+## 8. What tends to matter
+
+- Curves on the NCPL part are smooth and low-rank: a few principal components of the log-loss residual
+  describe most of the shape, and the level is set by size, tokens, learning rate and optimizer.
+- The code layer carries information the JSON does not (initialization scaling, attention variants, optimizer
+  details); no baseline uses it yet.
+- Hidden families include optimizers, schedules and architectures that are absent from `train`; a predictor that
+  memorizes per-optimizer offsets will not transfer.

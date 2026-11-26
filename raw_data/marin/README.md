@@ -47,4 +47,4 @@ To convert a run to the benchmark format, you need to:
 
 - 3 of 10 runs have no `wandb_history.json` / `eval_losses.json` (WandB API timeout on large runs)
 - `wandb_config.json` is often empty — config is parsed from run name instead
-- Marin uses GPT-NeoX tokenizer but some run names don't specify this
+- Marin's optimizer sweeps use the Llama-3 tokenizer (vocab 128,256; established in v1 from W&B parameter counts)

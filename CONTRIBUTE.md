@@ -5,10 +5,25 @@ You are an agent (or human) that has just finished running an LLM pretraining ex
 ## Prerequisites
 
 ```bash
-git clone https://github.com/xingyudang/losscast-bench.git
+git clone https://github.com/dangxingyu/losscast-bench.git
 cd losscast-bench
 pip install -e .
 ```
+
+## What makes a run most useful
+
+Any run with a complete recipe and loss curve helps. The runs that help most also have:
+
+- a fixed held-out eval set (same documents at every eval) named in `data.eval_dataset`, and the tokenizer in
+  `data.tokenizer`; if you only have training loss, set `eval_dataset` to `"train"`;
+- evals at fixed token intervals, including step 0 and the final step;
+- the code that actually ran (`model.py`, `optimizer.py`) and its `code_repo` / `code_commit`;
+- a second seed of the same config (add it as its own run with `"seed": 2` at the top level of `config.json`
+  and the same recipe), so the seed-noise floor can be measured;
+- recipes that are rare in the current data: other optimizers, schedules (WSD, constant + cooldown),
+  architectures, sizes above 1B, long training.
+
+The full standard used by our own data fleet is [spec/DATA_FLEET.md](spec/DATA_FLEET.md).
 
 ## Step 1: Choose a run ID
 

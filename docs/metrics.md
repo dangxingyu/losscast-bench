@@ -1,53 +1,57 @@
-# LossCast-Bench Evaluation Metrics
+# LossCast-Bench metrics (v1)
 
-## Primary Metric: Huber Loss
+Normative definition: [spec/EVAL_SPEC.md](../spec/EVAL_SPEC.md), section 3. This page restates it.
 
-The primary ranking metric is mean Huber loss across all (run, step) pairs:
+## Per config
 
-$$\text{Huber}(y, \hat{y}; \delta) = \begin{cases} \frac{1}{2}(y - \hat{y})^2 & \text{if } |y - \hat{y}| \leq \delta \\ \delta \cdot (|y - \hat{y}| - \frac{1}{2}\delta) & \text{otherwise} \end{cases}$$
+For config `c` with checkpoints `T_c`, the scored checkpoints are the last 90% of training,
+`T*_c = { t in T_c : t >= 0.1 * total_steps }`, and `t_F` is the final checkpoint. On the hidden test each config
+is trained with two seeds and the target is the seed mean `ybar_c(t)`; on public data with one seed the target
+is the curve itself.
 
-Default δ = 0.01, following NCPL. This is robust to outliers while still penalizing large errors.
+| Quantity | Definition |
+|---|---|
+| curve error | `e_c = mean over t in T*_c of |p_c(t) - ybar_c(t)|` (nats) |
+| final error | `eF_c = |p_c(t_F) - ybar_c(t_F)|` |
+| Huber | `mean over t in T*_c of huber_0.01(p_c(t) - ybar_c(t))` |
+| curve floor | `n_c = mean over t in T*_c of |y_c,1(t) - y_c,2(t)| / 2` |
+| final floor | `nF_c = |y_c,1(t_F) - y_c,2(t_F)| / 2` |
 
-## Full Metric Suite
+`huber_d(x) = x^2 / 2` if `|x| <= d`, else `d (|x| - d/2)`, with `d = 0.01` as in NCPL.
 
-Submissions are ranked by a single leaderboard. All metrics are computed from the same submission; there is no separate "track" — participants always predict at all eval steps.
+## Per family (or per source on public data)
 
-| Metric | Scope | Description |
-|---|---|---|
-| **Huber** | All points | Mean Huber loss over all (run, step) pairs. **Primary ranking metric.** |
-| **R²** | All points | Coefficient of determination. Measures explained variance. |
-| **Final Huber** | Final step only | Huber loss on the last checkpoint of each run. |
-| **Final R²** | Final step only | R² on final loss predictions. |
-| **Curve MAPE** | All points | Mean absolute percentage error across the full curve. |
-| **Extrap Huber** | High-compute runs | Huber on runs exceeding a compute threshold. Tests generalization beyond training distribution. |
-| **Extrap R²** | High-compute runs | R² on extrapolation set. |
+Each config weighs 1, however many checkpoints it has.
 
-The **primary ranking** uses the overall Huber loss (all points). Final-loss and curve-level metrics are reported alongside it to give participants diagnostic insight into where their model excels or struggles.
+| Metric | Definition |
+|---|---|
+| **Curve MAE** (primary) | mean of `e_c` |
+| Final MAE, Final RMSE | mean of `eF_c`, root of mean of `eF_c^2` |
+| Final rho | Spearman correlation of `p_c(t_F)` and `ybar_c(t_F)` over configs |
+| Huber | mean of the per-config Huber |
+| Floors | mean of `n_c`, mean of `nF_c`; seed-vs-seed Spearman of final losses |
+| Diagnostic | Curve MAE over all checkpoints, including the first 10% |
 
-## Extrapolation Evaluation
+Overall score: the mean of family Curve MAEs with equal weight per family, reported for Part A, Part B and both.
 
-Runs in the test set include configurations with significantly more compute than anything in the training set. The extrapolation metrics specifically measure performance on these out-of-distribution runs.
+## Uncertainty and comparisons
 
-The compute threshold is defined as `tokens_total > max(tokens_total in training set)`.
+95% intervals come from a bootstrap over configs, stratified by family (2,000 resamples, fixed seed). Two
+predictors are compared on the same configs with a paired bootstrap of the difference; one is called better only
+if that interval excludes zero.
 
-## Usage
+## Validation rules (fail-closed)
+
+A prediction file must contain every requested run and every checkpoint in `T_c` (all checkpoints, also those
+before 10%), with finite positive values. Otherwise it is not scored.
 
 ```bash
-# Evaluate against a data split (loads configs + ground truth from per-run directories)
-losscast-eval --split val -p predictions.json
-
-# Or specify files explicitly
-losscast-eval -p predictions.json -g ground_truth.json -c configs.json
-
-# With extrapolation scoring
-losscast-eval --split val -p predictions.json --extrap-threshold 50e9
-
-# Per-run breakdown
-losscast-eval --split val -p predictions.json --format table --verbose
-
-# Machine-readable JSON output
-losscast-eval --split val -p predictions.json --format json
-
-# Save results to file
-losscast-eval --split val -p predictions.json -o results.json
+losscast-score -p predictions.json --split val
+losscast-score -p A.json --compare B.json --split val
 ```
+
+## Legacy v0 metric
+
+v0 ranked by Huber pooled over all (run, step) pairs. Because StepLaw runs have about 90 checkpoints and Marin
+runs about 24, pooled metrics weight StepLaw several times more per run. The pooled Huber, R² and MAPE are still
+printed as legacy columns for comparison with v0 numbers.

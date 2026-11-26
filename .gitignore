@@ -33,3 +33,6 @@ baselines/*_predictions.json
 baselines/*.report.json
 baselines/xgboost_ultimate/
 catboost_info/
+
+# Intermediate conversion output (duplicate of train/ + val/); regenerate with losscast-dev/convert
+data/staging/

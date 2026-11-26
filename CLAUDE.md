@@ -2,6 +2,16 @@
 
 A benchmark for predicting LLM pretraining loss curves from training recipes.
 
+## v1 rules (read first)
+
+- Normative specs: `spec/EVAL_SPEC.md` (hidden test, metrics, seeds and floor, NCPL comparison, eval server),
+  `spec/LLM_TRACK.md` (T0/T1/T2 boundaries and enforcement), `spec/DATA_FLEET.md` (run format for new data).
+- `val` is a public tuning split. A val number is "clean" only if every choice was made on `train`; otherwise
+  label it `val-selected`. Leaderboard claims are made on the hidden test only.
+- Hidden test configs and curves never enter this repository (`data/test/` is git-ignored).
+- Run directories given to predictors contain only `config.json`, `model.py`, `optimizer.py` (+ `losses.json`
+  for public runs). Never pass `train.log` or other files: nanochat `train.log` contains the full loss curve.
+
 ## Project Structure
 
 ```
@@ -11,9 +21,9 @@ data/{split}/{run_id}/       # Per-run directories
   model.py                   # Self-contained PyTorch model (optional for data contributions)
   optimizer.py               # Custom optimizer if non-standard (optional)
 
-raw_data/                    # Unprocessed source data (not in benchmark format yet)
-  marin/                     # Marin (Fantastic Optimizers) runs from WandB
-  steplaw/                   # StepLaw runs (not yet downloaded)
+raw_data/marin/              # A few raw Marin WandB exports kept as conversion examples
+spec/                        # v1 specs (normative)
+fleet/                       # v1 data-fleet trainers (gpu/, tpu/)
 
 scripts/                     # CLI tools: eval, baseline, download, validate
 losscast_bench/              # Python package: data loading, metrics, baselines
@@ -49,14 +59,14 @@ For Marin conversions: `marin_{size}_{tokens}_{optimizer}` (e.g., `marin_130m_2b
 - WandB: `stanford-mercury/optimizer-scaling`
 - 130M–1.2B params, multiple optimizers (AdamW, Muon, Mudam, Shampoo, etc.)
 - Eval: Paloma benchmark with multiple domains; we use `eval/paloma/c4_en/loss`
-- Training data: C4/Dolma mix, GPT-NeoX tokenizer
+- Training data: Marin's DCLM mix (to be confirmed by a reproduction run), Llama-3 tokenizer (vocab 128,256), seq_len 4096, FFN 4d, untied embeddings
 
 ### StepLaw
 - WandB: `billzid/predictable-scale`
 - 215M–1B params, AdamW only, fine-grained LR/batch-size sweeps
 - Loss: pretraining loss (no separate eval set)
 
-### NCPL Paper (Zhang, Wen, Ma 2025)
+### NCPL Paper (Zhang, Wen, Ma 2026, arXiv 2602.10300)
 - Published dataset: `huggingface.co/datasets/zhqwqwq/NCPL-Pretraining-Logs`
 - 3,225 train + 796 ID val + 1,109 OOD val runs from both Marin and StepLaw
 - OOD split = models >430M params

@@ -1,0 +1,1298 @@
+{
+ "updated": "2026-11-26 07:58 PST",
+ "tldr": [
+  {
+   "en": "On the public validation split, with every modeling choice made on the training split, NCPL's released intermediate checkpoint (run by us) predicts the 415 large Marin runs better than our best tree model, whose final-loss MAE is 0.0183 to 0.0264 depending on the selection protocol, against 0.0130; on the 694 StepLaw runs the tree model is better, 0.0169 against 0.0216. Paired 95% intervals on curve MAE exclude zero for both sources under both protocols. The v0 claim that our blend beats NCPL on both sources is withdrawn. Validation numbers are not leaderboard claims, and NCPL's checkpoint choice may also have used this split.",
+   "zh": "在公开验证集上、所有建模选择都只在训练集上完成时，NCPL 发布的 intermediate 检查点（由我们运行）对 415 个大规模 Marin 运行的预测优于我们最好的树模型：后者的最终损失 MAE 依选择方式为 0.0183 到 0.0264，NCPL 为 0.0130；在 694 个 StepLaw 运行上树模型更好，0.0169 对 0.0216。两种选择方式下，两个来源上曲线 MAE 的配对 95% 区间都不含 0。v0 中“我们的融合模型在两个来源上都优于 NCPL”的说法撤回。验证集数字不是排行榜结论，NCPL 的检查点选择也可能用到了这个划分。"
+  },
+  {
+   "en": "In a pilot of the new LLM-predictor track, a Claude Opus 5.5 agent that only reads the training data and the target's config (no code execution) predicted 15 large Marin and StepLaw validation curves with curve MAE 0.0175, not distinguishable from NCPL-intermediate (0.0211) and better than our best tree model (0.0503), at about $0.26 and 51 s per prediction. With fifteen public runs this is a pilot.",
+   "zh": "在新的 LLM 预测器赛道的试点中，一个只读训练数据和目标配置（不运行代码）的 Claude Opus 5.5 智能体预测 15 条大规模 Marin 和 StepLaw 验证曲线，曲线 MAE 为 0.0175，与 NCPL-intermediate （0.0211）无法区分，优于我们最好的树模型（0.0503），每次预测约 $0.26、51 秒。只有 15 个公开运行，这只是试点。"
+  },
+  {
+   "en": "The hidden test is not frozen yet. Tonight the data fleet finished 18 public calibration runs and 2 hidden runs, and no hidden config has both seeds yet; TPU capacity, a deleted training-data cache behind the published Marin runs, and a lost GPU node were the limits. The whole path from hidden configs to scores (request builder, sandboxed eval server, NCPL and calibrated baselines, fail-closed scorer) ran end to end on the first hidden runs. Where two seeds exist, the seed floor is about 0.002 nats at the final step and 0.005 over the curve, except at the edge of training stability, where seeds can differ by more than one nat.",
+   "zh": "隐藏测试集尚未冻结。今晚数据车队完成了 18 个公开校准运行和 2 个隐藏运行，还没有任何隐藏配置凑齐两个种子；限制来自 TPU 容量、已发表 Marin 运行背后被删除的训练数据缓存，以及一次 GPU 节点丢失。从隐藏配置到分数的完整流程（请求构建、沙箱评测服务器、NCPL 与校准基线、严格校验的评分器）已在首批隐藏运行上端到端跑通。在有两个种子的地方，最后一步的种子下限约为 0.002 nats，曲线上约为 0.005，但在训练稳定性的边缘，两个种子可能相差一个 nat 以上。"
+  },
+  {
+   "en": "The conversion of the public Marin runs had errors that changed the inputs predictors see: the sequence length (SOAP's preconditioner block size had been read as the sequence length), the token counts, the tokenizer and vocabulary, and the FFN width. They are fixed; token counts now match NCPL's records and parameter counts match the logged ones.",
+   "zh": "公开 Marin 运行的转换有错误，改变了预测器看到的输入：序列长度（SOAP 的预条件块大小被当成了序列长度）、token 数、分词器与词表、以及 FFN 宽度。这些已修正；token 数现在与 NCPL 的记录一致，参数量与日志一致。"
+  },
+  {
+   "en": "<i>Curve MAE</i>: the mean absolute error in nats over the eval checkpoints in the last 90% of a run, averaged with equal weight per run. <i>Floor</i>: half the difference between two seeds of the same config, the error a perfect predictor would make.",
+   "zh": "<i>曲线 MAE</i>：一个运行训练后 90% 的评估检查点上的平均绝对误差（nats），各运行等权平均。<i>下限</i>：同一配置两个种子之差的一半，即完美预测器会犯的误差。"
+  }
+ ],
+ "val_final": {
+  "methods": [
+   {
+    "label": "NCPL ft-1.7B (paper Table 1)",
+    "kind": "ncpl",
+    "marin": 0.0168,
+    "steplaw": 0.0223
+   },
+   {
+    "label": "NCPL-final ckpt (our run)",
+    "kind": "ncpl",
+    "marin": 0.018897985818968746,
+    "steplaw": 0.02039895197336781
+   },
+   {
+    "label": "NCPL-intermediate ckpt (our run)",
+    "kind": "ncpl",
+    "marin": 0.013032944202703407,
+    "steplaw": 0.021611963614297205
+   },
+   {
+    "label": "xgboost_ultimate, train-only (size split)",
+    "kind": "clean",
+    "marin": 0.02638660976917942,
+    "steplaw": 0.016890346604461176
+   },
+   {
+    "label": "xgboost_ultimate, train-only (5-fold CV)",
+    "kind": "clean",
+    "marin": 0.018269219773258072,
+    "steplaw": 0.016890575776979274
+   },
+   {
+    "label": "pca_xgboost, train-only",
+    "kind": "clean",
+    "marin": 0.02832811823075532,
+    "steplaw": null,
+    "note_steplaw": "0.088 (off scale)"
+   },
+   {
+    "label": "xgboost_v2, train-only",
+    "kind": "clean",
+    "marin": 0.06478537938680994,
+    "steplaw": 0.03376791635272473
+   },
+   {
+    "label": "xgboost_ultimate, v0 (val-selected)",
+    "kind": "v0",
+    "marin": 0.0157,
+    "steplaw": 0.0169
+   }
+  ],
+  "xmax": {
+   "marin": 0.07,
+   "steplaw": 0.07
+  }
+ },
+ "val_caption": {
+  "en": "Final-loss MAE on the NCPL out-of-distribution validation runs, measured against NCPL's own final-loss labels (the quantity in NCPL's Table 1). Purple: NCPL, from the paper and from our runs of the two released checkpoints. Blue: our baselines with all choices made on the training split (two selection protocols for xgboost_ultimate). Grey hatched: the v0 number, whose blend was chosen on this split. Values beyond the axis are printed.",
+  "zh": "NCPL 分布外验证运行上的最终损失 MAE，以 NCPL 自己的最终损失标签为准（即 NCPL 表 1 中的量）。紫色：NCPL，来自论文以及我们对两个发布检查点的运行。蓝色：所有选择都在训练集上完成的基线（xgboost_ultimate 用了两种选择方式）。灰色斜纹：v0 的数字，其融合比例是在这个划分上选的。超出坐标轴的数值直接标出。"
+ },
+ "limits": [
+  {
+   "en": "<b>The v0 comparison with NCPL was not clean.</b> v0 reported that a blend (<code>xgboost_ultimate</code>) beat NCPL's final-loss MAE on both Marin and StepLaw. The blend weights and per-source routing were chosen on the validation split on which the result was reported. Those numbers are kept only with the label val-selected.",
+   "zh": "<b>v0 与 NCPL 的比较并不干净。</b>v0 曾报告一个融合模型（<code>xgboost_ultimate</code>）在 Marin 和 StepLaw 上的最终损失 MAE 都优于 NCPL。但融合权重和按来源的路由是在报告结果的同一个验证划分上选出的。这些数字只以“val-selected”的标签保留。"
+  },
+  {
+   "en": "<b>The v0 Marin inputs were wrong.</b> The v0 conversion read SOAP's preconditioner block size as the sequence length and used 2048 instead of 4096 for the other runs, so token counts were 2 to 32 times too small; it also recorded the GPT-NeoX tokenizer with a 32,000 vocabulary and an FFN width of 8/3 of the model width, where the logged parameter counts show the Llama-3 tokenizer (128,256 tokens), untied embeddings and an FFN width of 4 times the model width. All 2,549 Marin configs are corrected; every v1 number on this page uses the corrected data.",
+   "zh": "<b>v0 的 Marin 输入有错。</b>v0 的转换把 SOAP 的预条件块大小当成了序列长度，其他运行用了 2048 而不是 4096，因此 token 数小了 2 到 32 倍；它还记录了 GPT-NeoX 分词器、32,000 的词表和 8/3 倍模型宽度的 FFN，而日志中的参数量表明是 Llama-3 分词器（128,256）、不共享的输入输出嵌入和 4 倍宽度的 FFN。2,549 个 Marin 配置都已修正；本页所有 v1 数字都基于修正后的数据。"
+  },
+  {
+   "en": "<b>Some validation runs are easy for reasons unrelated to prediction.</b> Many StepLaw validation runs have training runs with the same learning rate, batch size, step grid and data order that differ only in depth, and their curves share the same data-order bumps, so copying a neighbour already scores well. Among the Marin validation runs, 224 pairs have identical recorded configs but different curves (re-runs, or settings the logs do not record); on them no predictor that reads only the config can beat a curve MAE of 0.0153 or a final-loss MAE of 0.0063.",
+   "zh": "<b>部分验证运行容易，原因与预测能力无关。</b>许多 StepLaw 验证运行在训练集中有学习率、批大小、步数网格和数据顺序都相同、只差深度的近邻，它们的曲线带有同样的数据顺序造成的起伏，所以直接照抄近邻就能得到不错的分数。Marin 验证运行中有 224 对记录配置完全相同但曲线不同（重跑，或日志未记录的设置不同）；在这些运行上，只读配置的预测器的曲线 MAE 不可能低于 0.0153，最终损失 MAE 不可能低于 0.0063。"
+  },
+  {
+   "en": "<b>Public curves may be in an LLM's pretraining data.</b> Marin, StepLaw and NCPL data are public, so LLM-track numbers on validation can include recall. This is one reason claims are made on the hidden test only.",
+   "zh": "<b>公开曲线可能出现在 LLM 的预训练数据里。</b>Marin、StepLaw 和 NCPL 数据都是公开的，因此 LLM 赛道在验证集上的数字可能包含记忆。这也是只在隐藏测试集上下结论的原因之一。"
+  }
+ ],
+ "val_paras": [
+  {
+   "en": "NCPL released two checkpoints. Run with the authors' code on the 1,109 out-of-distribution validation runs, the final checkpoint reaches a final-loss MAE of 0.0189 on Marin and 0.0204 on StepLaw, and the intermediate checkpoint 0.0130 and 0.0216; the paper reports 0.0168 and 0.0223. Neither checkpoint reproduces the paper's Marin MAE within 10% (+12% and &minus;23%); both are within 10% on StepLaw. The released training code saves both the checkpoint with the lowest in-distribution validation loss and the one with the lowest out-of-distribution validation loss, and which one was released is not stated, so NCPL's numbers on this split may also be selection-biased. Only the intermediate checkpoint predicts whole curves well: its curve MAE is 0.0235 on Marin and 0.0347 on StepLaw.",
+   "zh": "NCPL 发布了两个检查点。用作者的代码在 1,109 个分布外验证运行上运行，final 检查点的最终损失 MAE 在 Marin 上为 0.0189、StepLaw 上为 0.0204；intermediate 检查点为 0.0130 和 0.0216；论文报告的是 0.0168 和 0.0223。两个检查点在 Marin 上都没有把论文的 MAE 复现到 10% 以内（+12% 和 &minus;23%）；在 StepLaw 上都在 10% 以内。发布的训练代码会同时保存分布内验证损失最低和分布外验证损失最低的检查点，而发布的是哪一个并未说明，所以 NCPL 在这个划分上的数字也可能带有选择偏差。只有 intermediate 检查点能较好地预测整条曲线：曲线 MAE 在 Marin 上为 0.0235，StepLaw 上为 0.0347。"
+  },
+  {
+   "en": "Our strongest baseline is the per-source tree model <code>xgboost_ultimate</code>. We selected its settings on the training split in two ways: a pre-registered size split (fit on runs up to 300M, select on 300M-430M) and grouped 5-fold cross-validation. Its final-loss MAE on Marin is 0.0264 with the size split and 0.0183 with cross-validation, against 0.0130 for NCPL-intermediate, 0.0189 for NCPL-final and 0.0168 in the paper. On StepLaw it is 0.0169 under both protocols, against 0.0216 and 0.0204. In paired comparisons on curve MAE (NCPL-intermediate minus ours), NCPL is better on Marin under both protocols (-0.0330 [-0.0357, -0.0302] and -0.0037 [-0.0051, -0.0021]) and the tree model is better on StepLaw (+0.0028 [+0.0009, +0.0048]); averaged over the two sources they are tied under cross-validation (-0.0004 [-0.0016, +0.0009]). In v0 the same model reached 0.0157 on Marin with a blend chosen on this split; cross-validation on train picks a similar blend and reaches 0.0183. The v0 statement that it beats NCPL on both sources is withdrawn because neither train-only protocol supports it on Marin; the hidden test decides the comparison.",
+   "zh": "我们最强的基线是按来源建模的树模型 <code>xgboost_ultimate</code>。我们用两种方式只在训练集上选择它的设置：预先确定的规模划分（在不超过 3 亿参数的运行上拟合，在 3 亿到 4.3 亿之间的运行上选择）和分组 5 折交叉验证。它在 Marin 上的最终损失 MAE 用规模划分为 0.0264，用交叉验证为 0.0183；NCPL-intermediate 为 0.0130，NCPL-final 为 0.0189，论文为 0.0168。在 StepLaw 上两种方式都是 0.0169，NCPL 两个检查点为 0.0216 和 0.0204。曲线 MAE 的配对比较（NCPL-intermediate 减我们）中，两种方式下 NCPL 都在 Marin 上更好（-0.0330 [-0.0357, -0.0302] 和 -0.0037 [-0.0051, -0.0021]），树模型在 StepLaw 上更好（+0.0028 [+0.0009, +0.0048]）；在交叉验证下对两个来源取平均，两者持平（-0.0004 [-0.0016, +0.0009]）。v0 中同一模型在 Marin 上达到 0.0157，用的是在这个划分上选的融合比例；在训练集上做交叉验证会选出相近的比例，得到 0.0183。v0 中“在两个来源上都优于 NCPL”的说法撤回，因为两种只用训练集的选择方式都不能在 Marin 上支持它；这个比较由隐藏测试集决定。"
+  }
+ ],
+ "_t1": {
+  "chinchilla": [
+   0.3523425264296244,
+   0.5067010874682104
+  ],
+  "chinchilla_refit": [
+   0.357587151287544,
+   0.41652185484237503
+  ],
+  "xgboost": [
+   0.07291947387787233,
+   0.037799368486343396
+  ],
+  "xgboost_v2": [
+   0.06478537938680994,
+   0.03376791635272473
+  ],
+  "xgboost_ensemble": [
+   0.0713071352027985,
+   0.030547650535982688
+  ],
+  "two_stage": [
+   0.11671084067053702,
+   0.03824588738744024
+  ],
+  "pca_xgboost": [
+   0.02832811823075532,
+   0.08832124345907841
+  ],
+  "xgboost_ultimate": [
+   0.02638660976917942,
+   0.016890346604461176
+  ],
+  "xgboost_ultimate_kfold": [
+   0.018269219773258072,
+   0.016890575776979274
+  ],
+  "xgboost_ultimate_v0settings": [
+   0.016774873631121172,
+   0.016890575776979274
+  ],
+  "mlp": [
+   0.11325933157679546,
+   0.07704362394035942
+  ],
+  "NCPL-intermediate": [
+   0.013032944202703407,
+   0.021611963614297205
+  ]
+ },
+ "val_table": {
+  "head": [
+   "Method",
+   "Selection",
+   "Marin (415)",
+   "StepLaw (694)",
+   "nanochat (220)"
+  ],
+  "rows": [
+   [
+    "NCPL-intermediate",
+    "released checkpoint",
+    "0.0235 <span class='note'>&plusmn;0.0015</span>",
+    "0.0347 <span class='note'>&plusmn;0.0042</span>",
+    "n/a"
+   ],
+   [
+    "<code>xgboost_ultimate</code>",
+    "train-only, size split",
+    "0.0565 <span class='note'>&plusmn;0.0029</span>",
+    "0.0319 <span class='note'>&plusmn;0.0041</span>",
+    "0.2185 <span class='note'>&plusmn;0.0161</span>"
+   ],
+   [
+    "<code>xgboost_ultimate_kfold</code>",
+    "train-only, grouped 5-fold CV",
+    "0.0272 <span class='note'>&plusmn;0.0016</span>",
+    "0.0319 <span class='note'>&plusmn;0.0041</span>",
+    "0.2185 <span class='note'>&plusmn;0.0161</span>"
+   ],
+   [
+    "<code>xgboost_ensemble</code>",
+    "train-only",
+    "0.0631 <span class='note'>&plusmn;0.0045</span>",
+    "0.0395 <span class='note'>&plusmn;0.0040</span>",
+    "0.4219 <span class='note'>&plusmn;0.0224</span>"
+   ],
+   [
+    "<code>xgboost</code>",
+    "train-only",
+    "0.0751 <span class='note'>&plusmn;0.0034</span>",
+    "0.0444 <span class='note'>&plusmn;0.0040</span>",
+    "0.2710 <span class='note'>&plusmn;0.0176</span>"
+   ],
+   [
+    "<code>xgboost_v2</code>",
+    "train-only",
+    "0.0812 <span class='note'>&plusmn;0.0034</span>",
+    "0.0429 <span class='note'>&plusmn;0.0035</span>",
+    "0.3492 <span class='note'>&plusmn;0.0146</span>"
+   ],
+   [
+    "<code>pca_xgboost</code>",
+    "train-only",
+    "0.0342 <span class='note'>&plusmn;0.0023</span>",
+    "0.1170 <span class='note'>&plusmn;0.0043</span>",
+    "0.5131 <span class='note'>&plusmn;0.0251</span>"
+   ],
+   [
+    "<code>mlp</code>",
+    "train-only",
+    "0.0754 <span class='note'>&plusmn;0.0111</span>",
+    "0.0854 <span class='note'>&plusmn;0.0073</span>",
+    "n/a"
+   ],
+   [
+    "<code>chinchilla_refit</code>",
+    "train-only",
+    "0.5143 <span class='note'>&plusmn;0.0058</span>",
+    "0.3344 <span class='note'>&plusmn;0.0066</span>",
+    "0.8513 <span class='note'>&plusmn;0.0335</span>"
+   ],
+   [
+    "<code>chinchilla</code>",
+    "none (published coefficients)",
+    "0.4599 <span class='note'>&plusmn;0.0049</span>",
+    "0.4867 <span class='note'>&plusmn;0.0105</span>",
+    "0.8189 <span class='note'>&plusmn;0.0325</span>"
+   ],
+   [
+    "<code>xgboost_ultimate_v0settings</code>",
+    "<span class='tag v0'>val-selected (v0 blend)</span>",
+    "0.0289 <span class='note'>&plusmn;0.0017</span>",
+    "0.0319 <span class='note'>&plusmn;0.0041</span>",
+    "0.1783 <span class='note'>&plusmn;0.0117</span>"
+   ]
+  ],
+  "num_cols": [
+   2,
+   3,
+   4
+  ],
+  "note": "Curve MAE (nats) over the last 90% of each run, each run weighted equally; &plusmn; is the half-width of the 95% bootstrap interval. Validation split, one seed per run. NCPL-intermediate curves are obtained by querying the checkpoint at every eval step; it has no nanochat input format. The MLP baseline predicts negative losses on nanochat d24 runs, which the fail-closed validator rejects, so it is scored on the NCPL sources only.",
+  "note_zh": "曲线 MAE（nats），取每个运行训练后 90% 的检查点，每个运行等权；&plusmn; 为 95% bootstrap 区间的半宽。验证集，每个运行一个种子。NCPL-intermediate 的曲线是在每个评估步查询检查点得到的；它没有 nanochat 的输入格式。MLP 基线对 nanochat d24 运行预测出负的损失，被严格校验拒绝，因此只在 NCPL 两个来源上计分。"
+ },
+ "_paired_marin_fmae": {
+  "diff": -0.01046498612742992,
+  "ci95": [
+   -0.012676774481844177,
+   -0.00828737586359966
+  ],
+  "verdict": "A better"
+ },
+ "_paired_steplaw_fmae": {
+  "diff": 0.006245136230810241,
+  "ci95": [
+   0.004869120891337853,
+   0.007587051557605877
+  ],
+  "verdict": "B better"
+ },
+ "_val_spread": {
+  "ncpl_marin": {
+   "pairs": 224,
+   "curve_halfdiff_mean": 0.015296828228359724,
+   "final_halfdiff_mean": 0.006300354910714271
+  }
+ },
+ "llm": {
+  "rows": [
+   {
+    "label": "LLM T0 (Opus 5.5), train only",
+    "kind": "llm_t0",
+    "curve_mae": 0.01748155536949608,
+    "final_mae": 0.01424276785714293,
+    "ci_c": [
+     0.01322278295573194,
+     0.02210383660722736
+    ],
+    "ci_f": [
+     0.006901177008928692,
+     0.02216312455357148
+    ]
+   },
+   {
+    "label": "LLM T1 (Opus 5.5), train only",
+    "kind": "llm_t1",
+    "curve_mae": 0.024233508796726304,
+    "final_mae": 0.012144732142857221,
+    "ci_c": [
+     0.014521944273752172,
+     0.03503789846057475
+    ],
+    "ci_f": [
+     0.008171678571428682,
+     0.015825657142857247
+    ]
+   },
+   {
+    "label": "NCPL-intermediate (released)",
+    "kind": "ncpl",
+    "curve_mae": 0.021077752604584006,
+    "final_mae": 0.026087906565035034,
+    "ci_c": [
+     0.014530151084996456,
+     0.028303629713378436
+    ],
+    "ci_f": [
+     0.014272121325281151,
+     0.038615246561972245
+    ]
+   },
+   {
+    "label": "xgboost_ultimate, train-only",
+    "kind": "clean",
+    "curve_mae": 0.05027421818937304,
+    "final_mae": 0.03256589285714277,
+    "ci_c": [
+     0.03719313502008368,
+     0.06320494163298047
+    ],
+    "ci_f": [
+     0.02324622566964272,
+     0.04129493169642853
+    ]
+   },
+   {
+    "label": "nearest public run (train)",
+    "kind": "ref",
+    "curve_mae": 0.09875567748543435,
+    "final_mae": 0.10321461238127311,
+    "ci_c": [
+     0.06472307515652045,
+     0.13875516868703833
+    ],
+    "ci_f": [
+     0.07310602295954234,
+     0.13476865293415252
+    ]
+   }
+  ]
+ },
+ "llm_caption": {
+  "en": "Pilot of the LLM track on 15 public validation runs (8 Marin, 7 StepLaw, all above 430M parameters). Every predictor sees only the training split (runs at or below 430M). Bars are means over the two sources of the per-run error; each source has 7 or 8 runs, so the 95% intervals are wide (see the table). Validation runs are public and may be in the model's pretraining data.",
+  "zh": "LLM 赛道在 15 个公开验证运行上的试点（8 个 Marin、7 个 StepLaw，均在 4.3 亿参数以上）。所有预测器都只看到训练集（不超过 4.3 亿参数的运行）。柱子是两个来源的逐运行误差均值的平均；每个来源只有 7 或 8 个运行，95% 区间较宽（见表）。验证运行是公开的，可能出现在模型的预训练数据中。"
+ },
+ "llm_table": {
+  "head": [
+   "Predictor",
+   "Public data",
+   "Curve MAE",
+   "Final MAE",
+   "Tokens in / out",
+   "USD",
+   "Wall"
+  ],
+  "rows": [
+   [
+    "T0, Opus 5.5",
+    "train",
+    "0.0175 <span class='note'>&plusmn;0.0044</span>",
+    "0.0142 <span class='note'>&plusmn;0.0076</span>",
+    "279k / 5.0k",
+    "$0.26",
+    "51 s"
+   ],
+   [
+    "T1, Opus 5.5",
+    "train",
+    "0.0242 <span class='note'>&plusmn;0.0103</span>",
+    "0.0121 <span class='note'>&plusmn;0.0038</span>",
+    "147k / 3.9k",
+    "$0.18",
+    "39 s"
+   ],
+   [
+    "T0, Opus 5.5 <span class='tag v0'>lookup</span>",
+    "train+val",
+    "0.0084 <span class='note'>&plusmn;0.0038</span>",
+    "0.0039 <span class='note'>&plusmn;0.0021</span>",
+    "147k / 3.7k",
+    "$0.19",
+    "34 s"
+   ],
+   [
+    "T1, Opus 5.5 <span class='tag v0'>lookup</span>",
+    "train+val",
+    "0.0084 <span class='note'>&plusmn;0.0044</span>",
+    "0.0027 <span class='note'>&plusmn;0.0016</span>",
+    "147k / 2.7k",
+    "$0.15",
+    "26 s"
+   ],
+   [
+    "NCPL-intermediate",
+    "NCPL train",
+    "0.0211 <span class='note'>&plusmn;0.0069</span>",
+    "0.0261 <span class='note'>&plusmn;0.0122</span>",
+    "",
+    "",
+    ""
+   ],
+   [
+    "<code>xgboost_ultimate</code>",
+    "train",
+    "0.0503 <span class='note'>&plusmn;0.0130</span>",
+    "0.0326 <span class='note'>&plusmn;0.0090</span>",
+    "",
+    "",
+    ""
+   ],
+   [
+    "nearest public run",
+    "train",
+    "0.0988 <span class='note'>&plusmn;0.0370</span>",
+    "0.1032 <span class='note'>&plusmn;0.0308</span>",
+    "",
+    "",
+    ""
+   ]
+  ],
+  "num_cols": [
+   2,
+   3
+  ],
+  "note": "On the 15 Marin and StepLaw targets; &plusmn; is the half-width of the 95% bootstrap interval. Cost columns are per prediction (session totals divided by its 10 targets; list price; input tokens include cache reads). NCPL-intermediate is queried as a curve model here, so its final-loss error differs from the final-loss query used in Figure 2. T1 ran with pilot caps of 120 CPU-seconds per call and 600 per session; the agents used 9 to 80 CPU-seconds per session.",
+  "note_zh": "在 15 个 Marin 和 StepLaw 目标上；&plusmn; 为 95% bootstrap 区间的半宽。成本列按每次预测计（会话总量除以 10 个目标；按标价；输入 token 含缓存读取）。这里 NCPL-intermediate 以曲线模式查询，因此其最终损失误差与图 2 中的最终损失查询不同。T1 的试点上限为每次调用 120 CPU 秒、每次会话 600 CPU 秒；智能体每次会话实际用了 9 到 80 CPU 秒。"
+ },
+ "_tldr_llm": {
+  "en": "In a pilot of the new LLM-predictor track, a Claude Opus 5.5 agent that only reads the training data and the target's config (no code execution) predicted 15 large Marin and StepLaw validation curves with curve MAE 0.0175, not distinguishable from NCPL-intermediate (0.0211) and better than our best tree model (0.0503), at about $0.26 and 51 s per prediction. With fifteen public runs this is a pilot.",
+  "zh": "在新的 LLM 预测器赛道的试点中，一个只读训练数据和目标配置（不运行代码）的 Claude Opus 5.5 智能体预测 15 条大规模 Marin 和 StepLaw 验证曲线，曲线 MAE 为 0.0175，与 NCPL-intermediate （0.0211）无法区分，优于我们最好的树模型（0.0503），每次预测约 $0.26、51 秒。只有 15 个公开运行，这只是试点。"
+ },
+ "llm_paras": [
+  {
+   "en": "In a first pilot, Claude Opus 5.5 agents predicted 20 public validation runs (8 Marin, 7 StepLaw, 5 nanochat) in sessions of 10 targets, two sessions per tier. With only the training split visible, the T0 agent (reading only, no code) is better than our best tree model on the 15 Marin and StepLaw targets (curve MAE difference -0.0328 [-0.0465, -0.0180]) and not distinguishable from NCPL-intermediate (-0.0036 [-0.0103, +0.0027]). Per source, NCPL is better on Marin (+0.0062 [+0.0015, +0.0114] for the agent minus NCPL) and the agent is better on StepLaw (-0.0134 [-0.0256, -0.0021]), where training runs that differ from a target only in depth share its data order and the agent copies their bumps. T1 (with a CPU sandbox, at pilot caps) is not distinguishable from T0 (+0.0068 [-0.0037, +0.0177]). Both fail on nanochat, where the step from d8/d12 to d18/d24 is large (curve MAE about 0.15). A T0 prediction cost about 279k input tokens (mostly cache reads), 5k output tokens, $0.26 at list price and 51 s.",
+   "zh": "在第一次试点中，Claude Opus 5.5 智能体预测了 20 个公开验证运行（8 个 Marin、7 个 StepLaw、5 个 nanochat），每次会话 10 个目标，每档两次会话。只能看到训练集时，T0 智能体（只读、不运行代码）在 15 个 Marin 和 StepLaw 目标上优于我们最好的树模型（曲线 MAE 差 -0.0328 [-0.0465, -0.0180]），与 NCPL-intermediate 无法区分（-0.0036 [-0.0103, +0.0027]）。按来源看，NCPL 在 Marin 上更好（智能体减 NCPL 为 +0.0062 [+0.0015, +0.0114]），智能体在 StepLaw 上更好（-0.0134 [-0.0256, -0.0021]）：那里有只差深度、数据顺序相同的训练运行，智能体照搬了它们的起伏。T1（带 CPU 沙箱，试点上限）与 T0 无法区分（+0.0068 [-0.0037, +0.0177]）。两档在 nanochat 上都失败，从 d8/d12 到 d18/d24 的跨度太大（曲线 MAE 约 0.15）。一次 T0 预测约用 279k 输入 token（大多是缓存读取）、5k 输出 token，按标价 $0.26，耗时 51 秒。"
+  },
+  {
+   "en": "When the rest of the validation split is also visible (minus the targets and their re-runs), both tiers reach a curve MAE below 0.01, but that measures lookup: every target has public neighbours that differ in one hyper-parameter, and the agents built each curve from a neighbour plus a difference taken from a matched public pair. These rows are labeled lookup and are not compared with the baselines. All sessions passed the audit; 17 tool calls were denied by the gate, all benign.",
+   "zh": "如果验证集的其余部分也可见（去掉目标及其重跑），两档的曲线 MAE 都低于 0.01，但这衡量的是查找：每个目标都有只差一个超参数的公开近邻，智能体用近邻曲线加上从匹配的公开配对中取得的差值来构造每条曲线。这些行标为 lookup，不与基线比较。所有会话都通过了审计；门控拒绝了 17 次工具调用，都是无害的。"
+  }
+ ],
+ "fleet_floor": [
+  {
+   "family": "A-MARIN-NCC",
+   "size": "130m",
+   "pairs": 2,
+   "curve_floor": 0.0036659078947368405,
+   "final_floor": 0.0012412500000000826
+  },
+  {
+   "family": "gpu-steplaw",
+   "size": "124m",
+   "pairs": 1,
+   "curve_floor": 0.00520125454545456,
+   "final_floor": 0.0023699999999999832
+  },
+  {
+   "family": "gpu-steplaw",
+   "size": "200m",
+   "pairs": 1,
+   "curve_floor": 0.005244114942528755,
+   "final_floor": 0.0025440000000001017
+  }
+ ],
+ "seed_pairs": [
+  {
+   "title": "GPU StepLaw-style, 124M",
+   "seed1": {
+    "tokens": [
+     100663296,
+     109051904,
+     117440512,
+     125829120,
+     134217728,
+     142606336,
+     150994944,
+     159383552,
+     167772160,
+     176160768,
+     184549376,
+     192937984,
+     201326592,
+     209715200,
+     218103808,
+     226492416,
+     234881024,
+     243269632,
+     251658240,
+     260046848,
+     268435456,
+     276824064,
+     285212672,
+     293601280,
+     301989888,
+     310378496,
+     318767104,
+     327155712,
+     335544320,
+     343932928,
+     352321536,
+     360710144,
+     369098752,
+     377487360,
+     385875968,
+     394264576,
+     402653184,
+     411041792,
+     419430400,
+     427819008,
+     436207616,
+     444596224,
+     452984832,
+     461373440,
+     469762048,
+     478150656,
+     486539264,
+     494927872,
+     503316480
+    ],
+    "loss": [
+     4.663688,
+     4.609952,
+     4.520849,
+     4.46209,
+     4.382504,
+     4.34337,
+     4.336533,
+     4.268982,
+     4.256647,
+     4.20693,
+     4.174415,
+     4.145125,
+     4.134463,
+     4.103048,
+     4.079161,
+     4.061871,
+     4.043262,
+     4.020262,
+     4.002906,
+     3.987627,
+     3.969646,
+     3.951347,
+     3.934427,
+     3.920621,
+     3.905238,
+     3.890315,
+     3.875704,
+     3.861081,
+     3.847658,
+     3.835927,
+     3.822295,
+     3.810833,
+     3.798582,
+     3.786223,
+     3.775596,
+     3.766168,
+     3.756504,
+     3.747303,
+     3.739299,
+     3.73185,
+     3.725612,
+     3.720314,
+     3.71577,
+     3.711909,
+     3.709144,
+     3.706943,
+     3.705686,
+     3.704659,
+     3.704127
+    ]
+   },
+   "seed2": {
+    "tokens": [
+     100663296,
+     109051904,
+     117440512,
+     125829120,
+     134217728,
+     142606336,
+     150994944,
+     159383552,
+     167772160,
+     176160768,
+     184549376,
+     192937984,
+     201326592,
+     209715200,
+     218103808,
+     226492416,
+     234881024,
+     243269632,
+     251658240,
+     260046848,
+     268435456,
+     276824064,
+     285212672,
+     293601280,
+     301989888,
+     310378496,
+     318767104,
+     327155712,
+     335544320,
+     343932928,
+     352321536,
+     360710144,
+     369098752,
+     377487360,
+     385875968,
+     394264576,
+     402653184,
+     411041792,
+     419430400,
+     427819008,
+     436207616,
+     444596224,
+     452984832,
+     461373440,
+     469762048,
+     478150656,
+     486539264,
+     494927872,
+     503316480
+    ],
+    "loss": [
+     4.63958,
+     4.561175,
+     4.490174,
+     4.432394,
+     4.37963,
+     4.335003,
+     4.293413,
+     4.256892,
+     4.223567,
+     4.189812,
+     4.16667,
+     4.141278,
+     4.12134,
+     4.097522,
+     4.07002,
+     4.054642,
+     4.032482,
+     4.017888,
+     3.994909,
+     3.979306,
+     3.963672,
+     3.955071,
+     3.933477,
+     3.91599,
+     3.899178,
+     3.886438,
+     3.871378,
+     3.856166,
+     3.84233,
+     3.833175,
+     3.817577,
+     3.806689,
+     3.792123,
+     3.781356,
+     3.770615,
+     3.760078,
+     3.751377,
+     3.742609,
+     3.735123,
+     3.727982,
+     3.721344,
+     3.716232,
+     3.711454,
+     3.707693,
+     3.704617,
+     3.702336,
+     3.700852,
+     3.699944,
+     3.699387
+    ]
+   },
+   "yrange": [
+    3.68010098,
+    4.68297402
+   ]
+  },
+  {
+   "title": "TPU Marin recipe, 130M",
+   "seed1": {
+    "tokens": [
+     536870912,
+     671088640,
+     805306368,
+     939524096,
+     1073741824,
+     1207959552,
+     1342177280,
+     1476395008,
+     1610612736,
+     1744830464,
+     1879048192,
+     2013265920,
+     2147483648,
+     2281701376,
+     2415919104,
+     2550136832,
+     2684354560
+    ],
+    "loss": [
+     4.217914,
+     4.131809,
+     4.060966,
+     4.011246,
+     3.966866,
+     3.902226,
+     3.850366,
+     3.792805,
+     3.749606,
+     3.708506,
+     3.657198,
+     3.614014,
+     3.572603,
+     3.522251,
+     3.492369,
+     3.472974,
+     3.469609
+    ]
+   },
+   "seed2": {
+    "tokens": [
+     536870912,
+     671088640,
+     805306368,
+     939524096,
+     1073741824,
+     1207959552,
+     1342177280,
+     1476395008,
+     1610612736,
+     1744830464,
+     1879048192,
+     2013265920,
+     2147483648,
+     2281701376,
+     2415919104,
+     2550136832,
+     2684354560
+    ],
+    "loss": [
+     4.225403,
+     4.125308,
+     4.075109,
+     4.026396,
+     3.965585,
+     3.906796,
+     3.858052,
+     3.80268,
+     3.75036,
+     3.702224,
+     3.656651,
+     3.609449,
+     3.561827,
+     3.527672,
+     3.490379,
+     3.469575,
+     3.465905
+    ]
+   },
+   "yrange": [
+    3.45071504,
+    4.24059296
+   ]
+  },
+  {
+   "title": "GPU StepLaw-style, 200M",
+   "seed1": {
+    "tokens": [
+     167772160,
+     176160768,
+     184549376,
+     192937984,
+     201326592,
+     209715200,
+     218103808,
+     226492416,
+     234881024,
+     243269632,
+     251658240,
+     260046848,
+     268435456,
+     276824064,
+     285212672,
+     293601280,
+     301989888,
+     310378496,
+     318767104,
+     327155712,
+     335544320,
+     343932928,
+     352321536,
+     360710144,
+     369098752,
+     377487360,
+     385875968,
+     394264576,
+     402653184,
+     411041792,
+     419430400,
+     427819008,
+     436207616,
+     444596224,
+     452984832,
+     461373440,
+     469762048,
+     478150656,
+     486539264,
+     494927872,
+     503316480,
+     511705088,
+     520093696,
+     528482304,
+     536870912,
+     545259520,
+     553648128,
+     562036736,
+     570425344,
+     578813952,
+     587202560,
+     595591168,
+     603979776,
+     612368384,
+     620756992,
+     629145600,
+     637534208,
+     645922816,
+     654311424,
+     662700032,
+     671088640,
+     679477248,
+     687865856,
+     696254464,
+     704643072,
+     713031680,
+     721420288,
+     729808896,
+     738197504,
+     746586112,
+     754974720,
+     763363328,
+     771751936,
+     780140544,
+     788529152,
+     796917760,
+     805306368
+    ],
+    "loss": [
+     4.434261,
+     4.41628,
+     4.329151,
+     4.294952,
+     4.27162,
+     4.232568,
+     4.203778,
+     4.182264,
+     4.158767,
+     4.133262,
+     4.116883,
+     4.093487,
+     4.079493,
+     4.055957,
+     4.04195,
+     4.028693,
+     4.016728,
+     3.999876,
+     3.985254,
+     3.970826,
+     3.960935,
+     3.948638,
+     3.934733,
+     3.922143,
+     3.912938,
+     3.900281,
+     3.888921,
+     3.879101,
+     3.867861,
+     3.858528,
+     3.849035,
+     3.838203,
+     3.828944,
+     3.819527,
+     3.809884,
+     3.801336,
+     3.795424,
+     3.785554,
+     3.775781,
+     3.768128,
+     3.76073,
+     3.752801,
+     3.744517,
+     3.737331,
+     3.73141,
+     3.72418,
+     3.716594,
+     3.710002,
+     3.703672,
+     3.697039,
+     3.690596,
+     3.684008,
+     3.678646,
+     3.673923,
+     3.667189,
+     3.662398,
+     3.658052,
+     3.652242,
+     3.648391,
+     3.644001,
+     3.640125,
+     3.636408,
+     3.633154,
+     3.630019,
+     3.626989,
+     3.624083,
+     3.621911,
+     3.619517,
+     3.617654,
+     3.616086,
+     3.614439,
+     3.613316,
+     3.612129,
+     3.611159,
+     3.610495,
+     3.609907,
+     3.609225
+    ]
+   },
+   "seed2": {
+    "tokens": [
+     167772160,
+     176160768,
+     184549376,
+     192937984,
+     201326592,
+     209715200,
+     218103808,
+     226492416,
+     234881024,
+     243269632,
+     251658240,
+     260046848,
+     268435456,
+     276824064,
+     285212672,
+     293601280,
+     301989888,
+     310378496,
+     318767104,
+     327155712,
+     335544320,
+     343932928,
+     352321536,
+     360710144,
+     369098752,
+     377487360,
+     385875968,
+     394264576,
+     402653184,
+     411041792,
+     419430400,
+     427819008,
+     436207616,
+     444596224,
+     452984832,
+     461373440,
+     469762048,
+     478150656,
+     486539264,
+     494927872,
+     503316480,
+     511705088,
+     520093696,
+     528482304,
+     536870912,
+     545259520,
+     553648128,
+     562036736,
+     570425344,
+     578813952,
+     587202560,
+     595591168,
+     603979776,
+     612368384,
+     620756992,
+     629145600,
+     637534208,
+     645922816,
+     654311424,
+     662700032,
+     671088640,
+     679477248,
+     687865856,
+     696254464,
+     704643072,
+     713031680,
+     721420288,
+     729808896,
+     738197504,
+     746586112,
+     754974720,
+     763363328,
+     771751936,
+     780140544,
+     788529152,
+     796917760,
+     805306368
+    ],
+    "loss": [
+     4.401368,
+     4.376079,
+     4.32498,
+     4.295923,
+     4.267051,
+     4.240015,
+     4.208575,
+     4.193822,
+     4.196334,
+     4.19357,
+     4.157203,
+     4.120287,
+     4.089997,
+     4.091407,
+     4.06857,
+     4.09445,
+     4.039518,
+     4.014055,
+     3.99345,
+     3.979518,
+     3.965962,
+     3.963246,
+     3.940561,
+     3.932387,
+     3.920846,
+     3.905218,
+     3.896273,
+     3.885509,
+     3.875279,
+     3.862314,
+     3.854438,
+     3.843186,
+     3.838033,
+     3.828764,
+     3.816647,
+     3.807341,
+     3.797308,
+     3.790936,
+     3.782937,
+     3.774458,
+     3.76584,
+     3.757805,
+     3.75119,
+     3.742709,
+     3.736133,
+     3.728792,
+     3.721676,
+     3.715036,
+     3.708308,
+     3.702415,
+     3.695759,
+     3.690028,
+     3.684517,
+     3.678171,
+     3.673538,
+     3.667847,
+     3.663068,
+     3.658596,
+     3.653591,
+     3.649236,
+     3.645254,
+     3.641755,
+     3.638169,
+     3.635232,
+     3.631928,
+     3.629348,
+     3.627106,
+     3.624499,
+     3.623012,
+     3.621067,
+     3.619727,
+     3.618361,
+     3.617271,
+     3.61638,
+     3.615663,
+     3.614852,
+     3.614313
+    ]
+   },
+   "yrange": [
+    3.59272428,
+    4.45076172
+   ]
+  }
+ ],
+ "_unstable": [
+  {
+   "size": "200m",
+   "final_gap": 2.6923470000000003,
+   "lr": 0.00297,
+   "batch_tokens": 32768
+  },
+  {
+   "size": "372m",
+   "final_gap": 1.7422459999999997,
+   "lr": 0.00215,
+   "batch_tokens": 32768
+  }
+ ],
+ "_fleet_public": {
+  "runs": 18,
+  "configs": 12,
+  "pairs": 6
+ },
+ "seed_paras": [
+  {
+   "en": "Two fleet families have public runs with two seeds: the GPU StepLaw-style family (AdamW on DCLM text with the GPT-NeoX tokenizer, 4 tokens per parameter, eval every 8.4M tokens on a fixed 2M-token held-out DCLM set) and the TPU Marin-recipe family on Nemotron-CC (130M, eval on Paloma C4-en). Of 18 public calibration runs, 6 configs have two seeds. Over the 4 stable pairs the floor, half the seed-to-seed difference, is 0.0044 nats averaged over the last 90% of the curve and 0.0018 at the final step (curve / final: TPU Marin recipe 130m: 0.0037 / 0.0012; GPU StepLaw-style 124m: 0.0052 / 0.0024; GPU StepLaw-style 200m: 0.0052 / 0.0025). Restarting a run from a checkpoint after a kill changes its final loss by 0.0008 nats, well below the seed spread. Two GPU pairs at high learning rate and small batch split apart, with final losses differing by 2.69, 1.74 nats: the loss blew up in one seed, or in both at different times. StepLaw's own published runs show the same region (at learning rate 2e-3 or more and batch 64k tokens or less, 19 to 23 of the 50 to 60 runs per size from 200M to 451M have a loss rise of more than 0.3 nats). So the floor is a few thousandths of a nat for stable configs and of order one nat at the edge of stability; such configs are kept out of the primary metric and reported in a separate stability table.",
+   "zh": "有两个车队族的公开运行带两个种子：GPU 上的 StepLaw 风格族（在 DCLM 文本上用 GPT-NeoX 分词器训练 AdamW，每个参数 4 个 token，每 840 万 token 在固定的 200 万 token DCLM 留出集上评估一次），以及 TPU 上 Nemotron-CC 数据的 Marin 配方族（1.3 亿参数，在 Paloma C4-en 上评估）。18 个公开校准运行中，有 6 个配置带两个种子。在 4 个稳定配对上，下限（两个种子之差的一半）在曲线后 90% 上平均为 0.0044 nats，在最后一步为 0.0018（曲线 / 最终：TPU Marin recipe 130m: 0.0037 / 0.0012; GPU StepLaw-style 124m: 0.0052 / 0.0024; GPU StepLaw-style 200m: 0.0052 / 0.0025）。运行被中断后从检查点恢复，最终损失只变化 0.0008 nats，远小于种子差异。另有 2 个 GPU 配对在大学习率、小批量下分道扬镳，最终损失相差 2.69, 1.74 nats：损失在一个种子中发散，或在两个种子中于不同时间发散。StepLaw 自己发表的运行在同一区域也是如此（学习率不低于 2e-3、批量不超过 64k token 时，2 亿到 4.5 亿参数的每个规模 50 到 60 个运行中有 19 到 23 个损失回升超过 0.3 nats）。所以稳定配置的下限只有千分之几 nat，处在稳定性边缘的配置则是 1 nat 量级；这类配置不计入主指标，单独列在稳定性表中。"
+  }
+ ],
+ "seed_caption": {
+  "en": "Two seeds of the same public calibration config, one panel per family and size (GPU StepLaw-style: eval loss on held-out DCLM text; TPU Marin recipe: eval loss on Paloma C4-en; the last 80% of training is shown). The seed changes the initialization and the data order; the eval set is fixed.",
+  "zh": "同一公开校准配置的两个种子，每个族和规模一个面板（GPU StepLaw 风格族：DCLM 留出文本上的验证损失；TPU Marin 配方族：Paloma C4-en 上的验证损失；只画训练后 80%）。种子改变初始化和数据顺序；验证集固定。"
+ },
+ "_hidden_counts": {
+  "gpu-steplaw": {
+   "runs": 2,
+   "configs": 2,
+   "configs_2seed": 0
+  }
+ },
+ "fleet_table": {
+  "head": [
+   "Part",
+   "Family",
+   "Public runs done",
+   "Public configs planned",
+   "Hidden runs done",
+   "Hidden configs with 2 seeds",
+   "Hidden configs planned"
+  ],
+  "rows": [
+   [
+    "A",
+    "Marin-matched (TPU)",
+    "0",
+    "&ndash;",
+    "0",
+    "0",
+    "48"
+   ],
+   [
+    "A",
+    "StepLaw-matched (GPU)",
+    "14",
+    "30",
+    "2",
+    "0",
+    "3"
+   ],
+   [
+    "B",
+    "new schedules (GPU)",
+    "0",
+    "&ndash;",
+    "0",
+    "0",
+    "16"
+   ],
+   [
+    "B",
+    "new optimizers (GPU)",
+    "0",
+    "18",
+    "0",
+    "0",
+    "8"
+   ]
+  ],
+  "num_cols": [
+   2,
+   3,
+   4,
+   5,
+   6
+  ]
+ },
+ "_planned": {
+  "B-OPT-gpu": {
+   "public": 18,
+   "hidden": 8
+  },
+  "gpu-steplaw": {
+   "public": 30,
+   "hidden": 3
+  },
+  "B-SCHED-gpu": {
+   "public": 0,
+   "hidden": 16
+  },
+  "A-MARIN-NCC": {
+   "public": 0,
+   "hidden": 8
+  },
+  "A-MARIN": {
+   "public": 0,
+   "hidden": 48
+  }
+ },
+ "families_table": {
+  "head": [
+   "Part",
+   "Family",
+   "Pipeline",
+   "Public calibration",
+   "Hidden runs"
+  ],
+  "rows": [
+   [
+    "A",
+    "Marin recipe on Nemotron-CC (TPU)",
+    "Marin optimizer-sweep recipe in Levanter on TPU v4, Llama-3 tokenizer, Paloma C4-en eval; Marin's current Nemotron-CC data mix",
+    "130M, AdamW and Muon at the published best settings",
+    "300M, new hyper-parameters (520M runs take about 11 h each on the TPUs available tonight)"
+   ],
+   [
+    "A",
+    "StepLaw-style (GPU)",
+    "StepLaw widths and depths, AdamW, cosine to 1e-5, in PyTorch on GPU; DCLM-baseline text, GPT-NeoX tokenizer, held-out DCLM and C4-en eval",
+    "72M-372M, Sobol over learning rate and batch",
+    "451M"
+   ],
+   [
+    "B",
+    "new schedules (GPU)",
+    "same GPU pipeline",
+    "cosine runs of the StepLaw-style family",
+    "WSD with 10/20/30% decay, 1-sqrt cooldown"
+   ],
+   [
+    "B",
+    "new optimizers (GPU)",
+    "same GPU pipeline",
+    "AdamW, NAdamW, Cautious, Mars, Muon, Lion",
+    "AdEMAMix, signum, Adafactor, Schedule-Free AdamW"
+   ],
+   [
+    "B",
+    "architecture, scale, length",
+    "fleet pipelines",
+    "planned",
+    "GQA, SwiGLU, aspect ratio; 2B+ params; 80+ tokens/param"
+   ]
+  ]
+ },
+ "fleet_data_rows": [
+  {
+   "name": "v1 fleet: Marin recipe on Nemotron-CC (TPU)",
+   "train": 4,
+   "val": 0,
+   "params": "130M",
+   "loss_en": "C4-en eval loss, Llama-3 tokenizer",
+   "loss_zh": "C4-en 验证损失，Llama-3 分词器"
+  },
+  {
+   "name": "v1 fleet: StepLaw-style (GPU)",
+   "train": 12,
+   "val": 0,
+   "params": "124M-200M",
+   "loss_en": "eval loss on held-out DCLM, GPT-NeoX tokenizer, AdamW lr x batch",
+   "loss_zh": "DCLM 留出集验证损失，GPT-NeoX 分词器，AdamW 学习率×批大小"
+  }
+ ],
+ "_tldr_test": {
+  "en": "The hidden test is not frozen yet. Tonight the data fleet finished 18 public calibration runs and 2 hidden runs, and no hidden config has both seeds yet; TPU capacity, a deleted training-data cache behind the published Marin runs, and a lost GPU node were the limits. The whole path from hidden configs to scores (request builder, sandboxed eval server, NCPL and calibrated baselines, fail-closed scorer) ran end to end on the first hidden runs. Where two seeds exist, the seed floor is about 0.002 nats at the final step and 0.005 over the curve, except at the edge of training stability, where seeds can differ by more than one nat.",
+  "zh": "隐藏测试集尚未冻结。今晚数据车队完成了 18 个公开校准运行和 2 个隐藏运行，还没有任何隐藏配置凑齐两个种子；限制来自 TPU 容量、已发表 Marin 运行背后被删除的训练数据缓存，以及一次 GPU 节点丢失。从隐藏配置到分数的完整流程（请求构建、沙箱评测服务器、NCPL 与校准基线、严格校验的评分器）已在首批隐藏运行上端到端跑通。在有两个种子的地方，最后一步的种子下限约为 0.002 nats，曲线上约为 0.005，但在训练稳定性的边缘，两个种子可能相差一个 nat 以上。"
+ },
+ "leaderboard_paras": [
+  {
+   "en": "There is no test leaderboard yet: the test is frozen once each family has enough hidden configs with two seeds (about 32 per family resolves paired differences of 0.01 nats, from the spread of per-run differences on validation). Status now: 2 hidden runs finished, 0 hidden configs with both seeds. Validation results are above and are labeled as such.",
+   "zh": "目前还没有测试排行榜：当每个族都有足够多的、带两个种子的隐藏配置时才冻结测试集（根据验证集上逐运行差值的离散程度，每族约 32 个配置可以分辨 0.01 nats 的配对差异）。当前状态：完成 2 个隐藏运行，0 个隐藏配置有两个种子。验证集结果见上文，并已标明。"
+  }
+ ]
+}

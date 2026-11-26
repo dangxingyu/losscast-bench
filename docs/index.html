@@ -1,920 +1,477 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LossCast-Bench</title>
-  <meta name="description" content="An open benchmark for predicting LLM pretraining loss curves from training recipes.">
-  <style>
-    :root {
-      color-scheme: light;
-      --ink: #12151f;
-      --muted: #5b6374;
-      --line: #d9deea;
-      --panel: #ffffff;
-      --paper: #f7f8fb;
-      --blue: #2563eb;
-      --teal: #0f766e;
-      --red: #c2410c;
-      --green: #15803d;
-      --shadow: 0 20px 60px rgba(18, 21, 31, 0.10);
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    html {
-      scroll-behavior: smooth;
-    }
-
-    body {
-      margin: 0;
-      color: var(--ink);
-      background: var(--paper);
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      line-height: 1.5;
-      overflow-x: hidden;
-    }
-
-    a {
-      color: inherit;
-      text-decoration: none;
-    }
-
-    .page {
-      min-height: 100vh;
-      overflow: hidden;
-    }
-
-    .nav {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 24px;
-      padding: 18px min(5vw, 64px);
-      background: rgba(247, 248, 251, 0.88);
-      border-bottom: 1px solid rgba(217, 222, 234, 0.72);
-      backdrop-filter: blur(16px);
-    }
-
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 800;
-      letter-spacing: 0;
-    }
-
-    .mark {
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
-      background: var(--ink);
-      color: white;
-      display: grid;
-      place-items: center;
-      font-size: 15px;
-      font-weight: 900;
-    }
-
-    .navlinks {
-      display: flex;
-      align-items: center;
-      gap: 22px;
-      color: var(--muted);
-      font-size: 14px;
-      font-weight: 650;
-    }
-
-    .button {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 42px;
-      padding: 0 18px;
-      border-radius: 8px;
-      background: var(--ink);
-      color: white;
-      font-size: 14px;
-      font-weight: 750;
-      box-shadow: 0 12px 30px rgba(18, 21, 31, 0.18);
-    }
-
-    .button.secondary {
-      background: white;
-      color: var(--ink);
-      border: 1px solid var(--line);
-      box-shadow: none;
-    }
-
-    .hero {
-      display: grid;
-      grid-template-columns: minmax(0, 1.02fr) minmax(420px, 0.98fr);
-      gap: min(6vw, 72px);
-      align-items: center;
-      padding: 74px min(5vw, 64px) 38px;
-      max-width: 1280px;
-      margin: 0 auto;
-    }
-
-    .hero > *,
-    .section > *,
-    .code > * {
-      min-width: 0;
-    }
-
-    h1 {
-      margin: 0;
-      max-width: 780px;
-      font-size: clamp(48px, 7.2vw, 94px);
-      line-height: 0.94;
-      letter-spacing: 0;
-    }
-
-    .lede {
-      max-width: 650px;
-      margin: 28px 0 0;
-      color: #394151;
-      font-size: clamp(18px, 2vw, 22px);
-      line-height: 1.45;
-    }
-
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-top: 34px;
-    }
-
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 14px;
-      margin-top: 42px;
-      max-width: 700px;
-    }
-
-    .stat {
-      border-top: 1px solid var(--line);
-      padding-top: 16px;
-    }
-
-    .stat strong {
-      display: block;
-      font-size: clamp(26px, 3.6vw, 42px);
-      line-height: 1;
-      letter-spacing: 0;
-    }
-
-    .stat span {
-      display: block;
-      margin-top: 7px;
-      color: var(--muted);
-      font-size: 13px;
-      font-weight: 700;
-      text-transform: uppercase;
-    }
-
-    .visual {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      box-shadow: var(--shadow);
-      padding: 24px;
-      min-width: 0;
-    }
-
-    .visual-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 20px;
-    }
-
-    .visual h2,
-    .section h2 {
-      margin: 0;
-      font-size: clamp(28px, 4vw, 44px);
-      line-height: 1.02;
-      letter-spacing: 0;
-    }
-
-    .visual p,
-    .section p {
-      color: var(--muted);
-    }
-
-    .chart {
-      width: 100%;
-      height: auto;
-      display: block;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: #fbfcff;
-    }
-
-    .legend {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-      margin-top: 16px;
-      color: var(--muted);
-      font-size: 13px;
-      font-weight: 700;
-    }
-
-    .legend i {
-      display: inline-block;
-      width: 20px;
-      height: 3px;
-      margin-right: 7px;
-      vertical-align: middle;
-      border-radius: 999px;
-    }
-
-    .section {
-      max-width: 1180px;
-      margin: 0 auto;
-      padding: 72px min(5vw, 64px);
-    }
-
-    .section-head {
-      display: flex;
-      align-items: end;
-      justify-content: space-between;
-      gap: 32px;
-      margin-bottom: 28px;
-    }
-
-    .section-head p {
-      max-width: 560px;
-      margin: 0;
-      font-size: 17px;
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
-    }
-
-    .paths {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 18px;
-    }
-
-    .path-card {
-      display: flex;
-      flex-direction: column;
-      min-height: 100%;
-      min-width: 0;
-      background: white;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 28px;
-    }
-
-    .path-card > * {
-      min-width: 0;
-    }
-
-    .path-card h3 {
-      margin: 0;
-      font-size: clamp(26px, 3.2vw, 34px);
-      line-height: 1.05;
-      letter-spacing: 0;
-    }
-
-    .path-card p {
-      margin: 16px 0 0;
-      font-size: 16px;
-    }
-
-    .instruction-label {
-      margin-top: 24px;
-      color: var(--ink);
-      font-size: 14px;
-      font-weight: 800;
-    }
-
-    .instruction-box {
-      margin-top: 10px;
-      padding: 18px;
-      color: #d7e2ff;
-      background: #111827;
-      border-radius: 8px;
-      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-      font-size: 13px;
-      line-height: 1.55;
-      overflow-wrap: anywhere;
-    }
-
-    .copy-button {
-      align-self: flex-start;
-      margin-top: 12px;
-      border: 1px solid var(--line);
-      cursor: pointer;
-      font-family: inherit;
-    }
-
-    .path-list {
-      display: grid;
-      gap: 12px;
-      margin: 22px 0 28px;
-      padding: 0;
-      list-style: none;
-    }
-
-    .path-list li {
-      display: flex;
-      align-items: flex-start;
-      gap: 17px;
-      min-width: 0;
-      color: #394151;
-      font-size: 15px;
-      overflow-wrap: break-word;
-    }
-
-    .path-list li::before {
-      content: "";
-      flex: 0 0 auto;
-      width: 10px;
-      height: 10px;
-      margin-top: 7px;
-      border-radius: 999px;
-      background: var(--blue);
-    }
-
-    .path-card:nth-child(2) .path-list li::before {
-      background: var(--teal);
-    }
-
-    .path-card .button {
-      align-self: flex-start;
-      margin-top: auto;
-    }
-
-    .path-card .copy-button {
-      margin-top: 12px;
-    }
-
-    .path-card code {
-      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-      font-size: 0.94em;
-      overflow-wrap: break-word;
-    }
-
-    .path-list span {
-      min-width: 0;
-    }
-
-    .card {
-      background: white;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 24px;
-    }
-
-    .card h3 {
-      margin: 0 0 10px;
-      font-size: 20px;
-      letter-spacing: 0;
-    }
-
-    .card p {
-      margin: 0;
-    }
-
-    .bars {
-      display: grid;
-      gap: 16px;
-      margin-top: 24px;
-    }
-
-    .bar-row {
-      display: grid;
-      grid-template-columns: 92px 1fr 60px;
-      align-items: center;
-      gap: 14px;
-      color: var(--muted);
-      font-size: 14px;
-      font-weight: 700;
-    }
-
-    .track {
-      height: 12px;
-      background: #e8edf6;
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .fill {
-      height: 100%;
-      border-radius: inherit;
-      background: var(--blue);
-    }
-
-    .fill.teal {
-      background: var(--teal);
-    }
-
-    .fill.red {
-      background: var(--red);
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      overflow: hidden;
-      background: white;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      box-shadow: 0 8px 24px rgba(18, 21, 31, 0.05);
-    }
-
-    .table-wrap {
-      width: 100%;
-      overflow-x: auto;
-      border-radius: 8px;
-    }
-
-    .leaderboard-table {
-      min-width: 860px;
-    }
-
-    .leaderboard-table th,
-    .leaderboard-table td {
-      white-space: nowrap;
-    }
-
-    .leaderboard-table td:first-child {
-      white-space: normal;
-      min-width: 210px;
-    }
-
-    .not-reported {
-      color: var(--muted);
-      font-weight: 650;
-    }
-
-    th,
-    td {
-      padding: 16px 18px;
-      border-bottom: 1px solid var(--line);
-      text-align: left;
-      font-size: 14px;
-    }
-
-    th {
-      color: var(--muted);
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0;
-    }
-
-    tr:last-child td {
-      border-bottom: 0;
-    }
-
-    .code {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 18px;
-      align-items: stretch;
-    }
-
-    pre {
-      margin: 0;
-      overflow: auto;
-      min-height: 100%;
-      padding: 22px;
-      color: #d7e2ff;
-      background: #111827;
-      border-radius: 8px;
-      font-size: 13px;
-      line-height: 1.55;
-    }
-
-    .footer {
-      padding: 36px min(5vw, 64px) 54px;
-      color: var(--muted);
-      text-align: center;
-    }
-
-    @media (max-width: 900px) {
-      .nav {
-        position: static;
-        align-items: flex-start;
-      }
-
-      .navlinks {
-        display: none;
-      }
-
-      .nav > .button {
-        display: none;
-      }
-
-      .hero,
-      .code {
-        grid-template-columns: 1fr;
-      }
-
-      .hero {
-        padding-top: 46px;
-        width: 100%;
-        max-width: 100%;
-        overflow: hidden;
-      }
-
-      h1,
-      .lede,
-      .visual {
-        max-width: calc(100vw - 40px);
-      }
-
-      .lede {
-        width: 100%;
-        max-width: 340px;
-      }
-
-      .visual p {
-        max-width: 300px;
-      }
-
-      .stats,
-      .grid,
-      .paths,
-      .legend {
-        grid-template-columns: 1fr;
-      }
-
-      .section-head {
-        display: block;
-      }
-
-      .section-head p {
-        margin-top: 16px;
-      }
-
-      .table-wrap {
-        overflow: visible;
-      }
-
-      .leaderboard-table {
-        display: block;
-        min-width: 0;
-        background: transparent;
-        border: 0;
-        box-shadow: none;
-      }
-
-      .leaderboard-table thead {
-        display: none;
-      }
-
-      .leaderboard-table tbody {
-        display: grid;
-        gap: 12px;
-      }
-
-      .leaderboard-table tr {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        column-gap: 22px;
-        padding: 16px 18px;
-        background: white;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-      }
-
-      .leaderboard-table td {
-        display: grid;
-        gap: 3px;
-        padding: 9px 0;
-        border: 0;
-        white-space: normal;
-      }
-
-      .leaderboard-table td::before {
-        content: attr(data-label);
-        color: var(--muted);
-        font-size: 11px;
-        font-weight: 800;
-        text-transform: uppercase;
-      }
-
-      .leaderboard-table td:first-child {
-        grid-column: 1 / -1;
-        min-width: 0;
-        margin-bottom: 4px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid var(--line);
-      }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LossCast-Bench: predicting a pretraining loss curve from its recipe</title>
+<meta name="description" content="A benchmark for predicting LLM pretraining loss curves from the full training recipe, with a hidden test of new two-seed runs, an LLM-predictor track and a clean data fleet.">
+<style>
+:root{--ink:#1f2430;--muted:#5b6374;--line:#e3e6ee;--paper:#fcfcfa;--panel:#f3f4f1;--accent:#2563eb}
+*{box-sizing:border-box}
+html[data-lang=en] .zh{display:none} html[data-lang=zh] .en{display:none}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Charter,"Bitstream Charter","Sitka Text",Cambria,Georgia,serif;font-size:18px;line-height:1.62}
+html[data-lang=zh] body{font-family:"Noto Serif SC","Source Han Serif SC","Songti SC",Georgia,serif}
+.col{max-width:700px;margin:0 auto;padding:0 20px}
+.wide{max-width:920px;margin:18px auto 26px;padding:0 20px}
+header{padding:56px 0 8px}
+h1{font-size:40px;line-height:1.15;margin:0 0 14px;letter-spacing:-.01em}
+.dek{font-size:20px;color:var(--muted);margin:0 0 18px}
+.byline{font:14px/1.4 ui-sans-serif,system-ui,sans-serif;color:var(--muted)}
+.byline a{color:var(--muted)}
+h2{font-size:27px;margin:46px 0 10px;line-height:1.25}
+h3{font-size:20px;margin:28px 0 6px}
+a{color:var(--accent)}
+.tldr{background:var(--panel);border-left:3px solid var(--ink);padding:16px 22px;margin:26px 0}
+.tldr h2{margin:0 0 6px;font-size:17px;font:600 14px/1.4 ui-sans-serif,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.tldr p{margin:8px 0}
+figure{margin:0}
+figcaption{font:14px/1.5 ui-sans-serif,system-ui,sans-serif;color:var(--muted);margin-top:8px;max-width:880px}
+figcaption b{color:var(--ink)}
+table{border-collapse:collapse;width:100%;font:14px/1.45 ui-sans-serif,system-ui,sans-serif;margin:14px 0 6px;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;border-bottom:1.5px solid var(--ink)}
+td.n,th.n{text-align:right}
+.tag{display:inline-block;font:12px/1.3 ui-sans-serif,system-ui,sans-serif;padding:1px 6px;border-radius:3px;background:#eef2ff;color:#3730a3}
+.tag.v0{background:#f3f4f6;color:#4b5563}.tag.ncpl{background:#f3e8ff;color:#6b21a8}.tag.llm{background:#fff7ed;color:#9a3412}
+.pending{color:#9a3412;font-style:italic}
+.note{font:14px/1.5 ui-sans-serif,system-ui,sans-serif;color:var(--muted)}
+code{font:15px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f1f2ee;padding:1px 4px;border-radius:3px}
+pre{background:#f1f2ee;padding:12px 14px;overflow-x:auto;font:13.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+.langbtn{position:fixed;top:14px;right:16px;font:13px ui-sans-serif,system-ui,sans-serif;background:#fff;border:1px solid var(--line);border-radius:4px;padding:4px 10px;cursor:pointer;z-index:5}
+.refs{font-size:15px}.refs li{margin:4px 0}
+sup a{text-decoration:none}
+footer{margin:60px 0 40px;font:13px ui-sans-serif,system-ui,sans-serif;color:var(--muted)}
+@media (max-width:720px){h1{font-size:31px}body{font-size:17px}}
+</style>
 </head>
 <body>
-  <div class="page">
-    <header class="nav">
-      <a class="brand" href="#top" aria-label="LossCast-Bench home">
-        <span class="mark">LC</span>
-        <span>LossCast-Bench</span>
-      </a>
-      <nav class="navlinks" aria-label="Primary">
-        <a href="#paths">Paths</a>
-        <a href="#dataset">Dataset</a>
-        <a href="#baselines">Baselines</a>
-        <a href="#demo">Demo</a>
-        <a href="data.html">Data spec</a>
-      </nav>
-      <a class="button" href="https://github.com/dangxingyu/losscast-bench">View on GitHub</a>
-    </header>
+<button class="langbtn" id="langbtn" type="button">中文</button>
+<header class="col">
+<h1><span class="en">LossCast-Bench: predicting a pretraining loss curve from its recipe</span><span class="zh">LossCast-Bench：从训练配方预测预训练损失曲线</span></h1>
+<p class="en dek">Given the full recipe of a language-model pretraining run (architecture, optimizer, data, schedule, as JSON and source code), predict the evaluation loss at every checkpoint before the run exists. Version 1 adds a hidden test of new runs trained with two seeds, a scorer that weights every run equally, NCPL run by us on the same configs, a track for LLM agents, and a data fleet.</p><p class="zh dek">给定一次语言模型预训练的完整配方（结构、优化器、数据、学习率计划，以 JSON 和源代码给出），在训练开始之前预测每个检查点的验证损失。第 1 版加入：由我们新训练、每个配置两个种子的隐藏测试集；每次运行等权的评分；由我们在同一批配置上运行的 NCPL；面向 LLM 智能体的赛道；以及一个数据车队。</p>
+<div class="byline"><span class="en">Updated</span><span class="zh">更新于</span> 2026-11-26 07:58 PST · <a href="https://github.com/dangxingyu/losscast-bench">GitHub</a> · <a href="https://github.com/dangxingyu/losscast-bench/blob/master/spec/EVAL_SPEC.md">EVAL_SPEC</a> · <a href="https://github.com/dangxingyu/losscast-bench/blob/master/spec/LLM_TRACK.md">LLM_TRACK</a></div>
+</header>
+<section class="col"><div class="tldr">
+<h2><span class="en">Summary</span><span class="zh">摘要</span></h2>
+<p class="en ">On the public validation split, with every modeling choice made on the training split, NCPL's released intermediate checkpoint (run by us) predicts the 415 large Marin runs better than our best tree model, whose final-loss MAE is 0.0183 to 0.0264 depending on the selection protocol, against 0.0130; on the 694 StepLaw runs the tree model is better, 0.0169 against 0.0216. Paired 95% intervals on curve MAE exclude zero for both sources under both protocols. The v0 claim that our blend beats NCPL on both sources is withdrawn. Validation numbers are not leaderboard claims, and NCPL's checkpoint choice may also have used this split.</p><p class="zh ">在公开验证集上、所有建模选择都只在训练集上完成时，NCPL 发布的 intermediate 检查点（由我们运行）对 415 个大规模 Marin 运行的预测优于我们最好的树模型：后者的最终损失 MAE 依选择方式为 0.0183 到 0.0264，NCPL 为 0.0130；在 694 个 StepLaw 运行上树模型更好，0.0169 对 0.0216。两种选择方式下，两个来源上曲线 MAE 的配对 95% 区间都不含 0。v0 中“我们的融合模型在两个来源上都优于 NCPL”的说法撤回。验证集数字不是排行榜结论，NCPL 的检查点选择也可能用到了这个划分。</p>
+<p class="en ">In a pilot of the new LLM-predictor track, a Claude Opus 5.5 agent that only reads the training data and the target's config (no code execution) predicted 15 large Marin and StepLaw validation curves with curve MAE 0.0175, not distinguishable from NCPL-intermediate (0.0211) and better than our best tree model (0.0503), at about $0.26 and 51 s per prediction. With fifteen public runs this is a pilot.</p><p class="zh ">在新的 LLM 预测器赛道的试点中，一个只读训练数据和目标配置（不运行代码）的 Claude Opus 5.5 智能体预测 15 条大规模 Marin 和 StepLaw 验证曲线，曲线 MAE 为 0.0175，与 NCPL-intermediate （0.0211）无法区分，优于我们最好的树模型（0.0503），每次预测约 $0.26、51 秒。只有 15 个公开运行，这只是试点。</p>
+<p class="en ">The hidden test is not frozen yet. Tonight the data fleet finished 18 public calibration runs and 2 hidden runs, and no hidden config has both seeds yet; TPU capacity, a deleted training-data cache behind the published Marin runs, and a lost GPU node were the limits. The whole path from hidden configs to scores (request builder, sandboxed eval server, NCPL and calibrated baselines, fail-closed scorer) ran end to end on the first hidden runs. Where two seeds exist, the seed floor is about 0.002 nats at the final step and 0.005 over the curve, except at the edge of training stability, where seeds can differ by more than one nat.</p><p class="zh ">隐藏测试集尚未冻结。今晚数据车队完成了 18 个公开校准运行和 2 个隐藏运行，还没有任何隐藏配置凑齐两个种子；限制来自 TPU 容量、已发表 Marin 运行背后被删除的训练数据缓存，以及一次 GPU 节点丢失。从隐藏配置到分数的完整流程（请求构建、沙箱评测服务器、NCPL 与校准基线、严格校验的评分器）已在首批隐藏运行上端到端跑通。在有两个种子的地方，最后一步的种子下限约为 0.002 nats，曲线上约为 0.005，但在训练稳定性的边缘，两个种子可能相差一个 nat 以上。</p>
+<p class="en ">The conversion of the public Marin runs had errors that changed the inputs predictors see: the sequence length (SOAP's preconditioner block size had been read as the sequence length), the token counts, the tokenizer and vocabulary, and the FFN width. They are fixed; token counts now match NCPL's records and parameter counts match the logged ones.</p><p class="zh ">公开 Marin 运行的转换有错误，改变了预测器看到的输入：序列长度（SOAP 的预条件块大小被当成了序列长度）、token 数、分词器与词表、以及 FFN 宽度。这些已修正；token 数现在与 NCPL 的记录一致，参数量与日志一致。</p>
+<p class="en "><i>Curve MAE</i>: the mean absolute error in nats over the eval checkpoints in the last 90% of a run, averaged with equal weight per run. <i>Floor</i>: half the difference between two seeds of the same config, the error a perfect predictor would make.</p><p class="zh "><i>曲线 MAE</i>：一个运行训练后 90% 的评估检查点上的平均绝对误差（nats），各运行等权平均。<i>下限</i>：同一配置两个种子之差的一半，即完美预测器会犯的误差。</p>
+</div></section>
+<section class="col">
+<h2><span class="en">What a predictor is asked to do</span><span class="zh">预测器要做什么</span></h2>
+<p class="en ">A run is described by <code>config.json</code> (model shape, optimizer and its hyper-parameters, tokenizer, data and eval set, batch, sequence length, schedule, eval steps) and, where available, the <code>model.py</code> and <code>optimizer.py</code> that ran (the 5,086 runs converted from NCPL's logs have none; nanochat and the new fleet runs do). The predictor returns one loss value per eval step. The figure shows what the targets look like: at fixed size and tokens, the optimizer and the learning rate move the whole curve, and the final cooldown bends it.</p><p class="zh ">每次运行由 <code>config.json</code>（模型形状、优化器及其超参数、分词器、数据与验证集、批大小、序列长度、学习率计划、评估步）描述；有代码的运行还附带实际运行的 <code>model.py</code> 和 <code>optimizer.py</code>（从 NCPL 日志转换来的 5,086 个运行没有代码，nanochat 和新车队运行有）。预测器为每个评估步给出一个损失值。下图是目标曲线的样子：在相同规模和 token 数下，优化器和学习率会移动整条曲线，末段的退火会让曲线弯折。</p>
+</section>
+<div class="wide"><figure><svg viewBox="0 0 880 300" width="100%" role="img" xmlns="http://www.w3.org/2000/svg"><text x="52.0" y="16.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="en">Marin, 1.2B params, 24B tokens</text><text x="52.0" y="16.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="zh">Marin，12 亿参数，240 亿 token</text>
+<line x1="52.0" x2="283.3333333333333" y1="221.0" y2="221.0" stroke="#e5e7eb"/>
+<text x="46.0" y="225.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3</text>
+<line x1="52.0" x2="283.3333333333333" y1="172.2" y2="172.2" stroke="#e5e7eb"/>
+<text x="46.0" y="176.2" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3.25</text>
+<line x1="52.0" x2="283.3333333333333" y1="123.5" y2="123.5" stroke="#e5e7eb"/>
+<text x="46.0" y="127.5" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3.5</text>
+<line x1="52.0" x2="283.3333333333333" y1="74.7" y2="74.7" stroke="#e5e7eb"/>
+<text x="46.0" y="78.7" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3.75</text>
+<line x1="52.0" x2="283.3333333333333" y1="26.0" y2="26.0" stroke="#e5e7eb"/>
+<text x="46.0" y="30.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >4</text>
+<line x1="91.6" x2="91.6" y1="260" y2="264" stroke="#9ca3af"/>
+<text x="91.6" y="276.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >5B</text>
+<line x1="141.6" x2="141.6" y1="260" y2="264" stroke="#9ca3af"/>
+<text x="141.6" y="276.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >10B</text>
+<line x1="191.7" x2="191.7" y1="260" y2="264" stroke="#9ca3af"/>
+<text x="191.7" y="276.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >15B</text>
+<line x1="241.7" x2="241.7" y1="260" y2="264" stroke="#9ca3af"/>
+<text x="241.7" y="276.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >20B</text>
+<line x1="52.0" x2="283.3333333333333" y1="260" y2="260" stroke="#9ca3af"/>
+<text x="167.7" y="294.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="en">tokens</text><text x="167.7" y="294.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="zh">token 数</text>
+<text x="12.0" y="143.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" transform="rotate(-90 12.0 143.0)" class="en">C4-en eval loss (nats)</text><text x="12.0" y="143.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" transform="rotate(-90 12.0 143.0)" class="zh">C4-en 验证损失 (nats)</text>
+<clipPath id="clip9063790965811534838"><rect x="52.0" y="26" width="231.33333333333331" height="234"/></clipPath>
+<path d="M52.0,11.4 L62.5,60.6 L73.0,98.4 L83.5,122.2 L94.0,135.8 L104.5,144.9 L115.0,151.0 L125.5,159.4 L136.0,159.6 L146.5,166.5 L157.0,171.6 L167.5,178.8 L178.0,184.6 L188.5,190.6 L199.0,197.3 L209.4,203.4 L219.9,210.7 L230.4,217.8 L240.9,224.2 L251.4,229.9 L261.9,234.3 L272.4,236.9 L282.9,237.4 L283.3,237.4" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip9063790965811534838)"/>
+<path d="M52.0,41.8 L62.5,104.7 L73.0,130.7 L83.5,143.2 L94.0,157.2 L104.5,166.3 L115.0,172.5 L125.5,177.4 L136.0,181.7 L146.5,185.6 L157.0,190.3 L167.5,194.9 L178.0,199.3 L188.5,204.0 L199.0,209.5 L209.4,214.3 L219.9,220.0 L230.4,225.3 L240.9,230.5 L251.4,234.9 L261.9,237.9 L272.4,239.7 L282.9,240.1 L283.3,240.1" fill="none" stroke="#0f766e" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip9063790965811534838)"/>
+<path d="M52.0,89.6 L62.5,134.7 L73.0,154.0 L83.5,165.5 L94.0,173.7 L104.5,180.3 L115.0,185.0 L125.5,189.7 L136.0,193.8 L146.5,197.5 L157.0,201.0 L167.5,204.1 L178.0,207.5 L188.5,210.6 L199.0,214.1 L209.4,217.4 L219.9,221.0 L230.4,224.5 L240.9,228.2 L251.4,231.9 L261.9,235.8 L272.4,239.7 L282.9,242.1 L283.3,242.2" fill="none" stroke="#c2410c" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip9063790965811534838)"/>
+<path d="M52.0,48.2 L62.5,113.9 L73.0,141.4 L83.5,156.7 L94.0,165.2 L104.5,171.9 L115.0,177.2 L125.5,182.7 L136.0,186.4 L146.5,190.8 L157.0,195.2 L167.5,200.1 L178.0,204.6 L188.5,209.4 L199.0,214.2 L209.4,219.7 L219.9,224.3 L230.4,229.3 L240.9,233.5 L251.4,236.9 L261.9,239.4 L272.4,240.7 L282.9,240.9 L283.3,240.9" fill="none" stroke="#7c3aed" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip9063790965811534838)"/>
+<line x1="127.33333333333331" x2="145.33333333333331" y1="34" y2="34" stroke="#2563eb" stroke-width="2"/>
+<text x="150.3" y="38.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >AdamW</text>
+<line x1="127.33333333333331" x2="145.33333333333331" y1="49" y2="49" stroke="#0f766e" stroke-width="2"/>
+<text x="150.3" y="53.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >NAdamW</text>
+<line x1="127.33333333333331" x2="145.33333333333331" y1="64" y2="64" stroke="#c2410c" stroke-width="2"/>
+<text x="150.3" y="68.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >Muon</text>
+<line x1="127.33333333333331" x2="145.33333333333331" y1="79" y2="79" stroke="#7c3aed" stroke-width="2"/>
+<text x="150.3" y="83.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >SOAP</text>
+<text x="345.3" y="16.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="en">StepLaw, 908M params, 2B tokens</text><text x="345.3" y="16.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="zh">StepLaw，9.08 亿参数，20 亿 token</text>
+<line x1="345.3333333333333" x2="576.6666666666666" y1="224.0" y2="224.0" stroke="#e5e7eb"/>
+<text x="339.3" y="228.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >2.5</text>
+<line x1="345.3333333333333" x2="576.6666666666666" y1="134.0" y2="134.0" stroke="#e5e7eb"/>
+<text x="339.3" y="138.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3</text>
+<line x1="345.3333333333333" x2="576.6666666666666" y1="44.0" y2="44.0" stroke="#e5e7eb"/>
+<text x="339.3" y="48.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3.5</text>
+<line x1="397.3" x2="397.3" y1="260" y2="264" stroke="#9ca3af"/>
+<text x="397.3" y="276.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >500M</text>
+<line x1="457.1" x2="457.1" y1="260" y2="264" stroke="#9ca3af"/>
+<text x="457.1" y="276.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >1B</text>
+<line x1="516.9" x2="516.9" y1="260" y2="264" stroke="#9ca3af"/>
+<text x="516.9" y="276.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >1.5B</text>
+<line x1="345.3333333333333" x2="576.6666666666666" y1="260" y2="260" stroke="#9ca3af"/>
+<text x="461.0" y="294.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="en">tokens</text><text x="461.0" y="294.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="zh">token 数</text>
+<text x="305.3" y="143.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" transform="rotate(-90 305.3 143.0)" class="en">training loss (nats)</text><text x="305.3" y="143.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" transform="rotate(-90 305.3 143.0)" class="zh">训练损失 (nats)</text>
+<clipPath id="clip3178622211946944430"><rect x="345.3333333333333" y="26" width="231.33333333333331" height="234"/></clipPath>
+<path d="M345.3,19.5 L353.2,85.2 L361.0,116.5 L368.8,133.6 L376.7,146.0 L384.5,154.6 L392.4,162.9 L400.2,168.9 L408.0,174.8 L415.9,180.2 L423.7,183.6 L431.5,189.0 L439.4,192.6 L447.2,194.7 L455.1,198.5 L462.9,203.9 L470.7,206.6 L478.6,209.6 L486.4,212.7 L494.2,215.9 L502.1,217.8 L509.9,221.0 L517.8,223.0 L525.6,224.8 L533.4,227.5 L541.3,228.6 L549.1,229.8 L556.9,230.9 L564.8,230.9 L572.6,232.4 L576.7,232.0" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip3178622211946944430)"/>
+<path d="M345.3,7.9 L353.2,75.2 L361.0,106.7 L368.8,124.3 L376.7,136.6 L384.5,145.3 L392.4,153.6 L400.2,159.7 L408.0,165.6 L415.9,170.8 L423.7,174.4 L431.5,179.8 L439.4,183.4 L447.2,185.7 L455.1,189.9 L462.9,195.5 L470.7,198.6 L478.6,202.0 L486.4,205.5 L494.2,209.2 L502.1,211.7 L509.9,215.5 L517.8,218.0 L525.6,220.4 L533.4,223.5 L541.3,225.0 L549.1,226.6 L556.9,227.9 L564.8,228.0 L572.6,229.5 L576.7,229.1" fill="none" stroke="#0f766e" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip3178622211946944430)"/>
+<path d="M345.3,-36.0 L353.2,49.5 L361.0,85.1 L368.8,104.0 L376.7,117.4 L384.5,126.6 L392.4,134.9 L400.2,141.2 L408.0,147.0 L415.9,152.3 L423.7,156.2 L431.5,161.7 L439.4,165.6 L447.2,168.4 L455.1,172.8 L462.9,178.9 L470.7,182.5 L478.6,186.7 L486.4,190.8 L494.2,195.3 L502.1,198.7 L509.9,203.4 L517.8,206.9 L525.6,210.4 L533.4,214.4 L541.3,216.8 L549.1,219.1 L556.9,220.9 L564.8,221.3 L572.6,222.9 L576.7,222.5" fill="none" stroke="#c2410c" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip3178622211946944430)"/>
+<path d="M345.3,-126.9 L353.2,-10.3 L361.0,47.3 L368.8,72.4 L376.7,88.1 L384.5,99.2 L392.4,108.6 L400.2,114.6 L408.0,121.4 L415.9,127.2 L423.7,131.7 L431.5,137.9 L439.4,141.8 L447.2,145.1 L455.1,150.6 L462.9,157.2 L470.7,161.7 L478.6,166.5 L486.4,171.6 L494.2,177.1 L502.1,181.6 L509.9,187.6 L517.8,192.4 L525.6,197.3 L533.4,202.9 L541.3,206.7 L549.1,210.2 L556.9,213.0 L564.8,214.1 L572.6,215.8 L576.7,215.5" fill="none" stroke="#7c3aed" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip3178622211946944430)"/>
+<line x1="420.66666666666663" x2="438.66666666666663" y1="34" y2="34" stroke="#2563eb" stroke-width="2"/>
+<text x="443.7" y="38.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >lr 4.9e-04</text>
+<line x1="420.66666666666663" x2="438.66666666666663" y1="49" y2="49" stroke="#0f766e" stroke-width="2"/>
+<text x="443.7" y="53.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >lr 9.8e-04</text>
+<line x1="420.66666666666663" x2="438.66666666666663" y1="64" y2="64" stroke="#c2410c" stroke-width="2"/>
+<text x="443.7" y="68.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >lr 2.0e-03</text>
+<line x1="420.66666666666663" x2="438.66666666666663" y1="79" y2="79" stroke="#7c3aed" stroke-width="2"/>
+<text x="443.7" y="83.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >lr 3.9e-03</text>
+<text x="638.7" y="16.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="en">nanochat d24, 5-minute runs</text><text x="638.7" y="16.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="zh">nanochat d24，5 分钟训练</text>
+<line x1="638.6666666666666" x2="870.0" y1="260.0" y2="260.0" stroke="#e5e7eb"/>
+<text x="632.7" y="264.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3</text>
+<line x1="638.6666666666666" x2="870.0" y1="182.0" y2="182.0" stroke="#e5e7eb"/>
+<text x="632.7" y="186.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >4</text>
+<line x1="638.6666666666666" x2="870.0" y1="104.0" y2="104.0" stroke="#e5e7eb"/>
+<text x="632.7" y="108.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >5</text>
+<line x1="638.6666666666666" x2="870.0" y1="26.0" y2="26.0" stroke="#e5e7eb"/>
+<text x="632.7" y="30.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >6</text>
+<line x1="673.6" x2="673.6" y1="260" y2="264" stroke="#9ca3af"/>
+<text x="673.6" y="276.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >10M</text>
+<line x1="747.2" x2="747.2" y1="260" y2="264" stroke="#9ca3af"/>
+<text x="747.2" y="276.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >20M</text>
+<line x1="820.7" x2="820.7" y1="260" y2="264" stroke="#9ca3af"/>
+<text x="820.7" y="276.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >30M</text>
+<line x1="638.6666666666666" x2="870.0" y1="260" y2="260" stroke="#9ca3af"/>
+<text x="754.3" y="294.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="en">tokens</text><text x="754.3" y="294.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"  class="zh">token 数</text>
+<text x="598.7" y="143.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" transform="rotate(-90 598.7 143.0)" class="en">training loss (nats)</text><text x="598.7" y="143.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" transform="rotate(-90 598.7 143.0)" class="zh">训练损失 (nats)</text>
+<clipPath id="clip5775134793602843365"><rect x="638.6666666666666" y="26" width="231.33333333333331" height="234"/></clipPath>
+<path d="M638.7,-5.3 L677.2,51.7 L715.8,69.7 L754.3,76.1 L792.9,81.2 L831.4,87.9 L870.0,92.8" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip5775134793602843365)"/>
+<path d="M638.7,-6.1 L677.2,51.9 L715.8,71.0 L754.3,81.3 L792.9,92.2 L831.4,104.7 L870.0,112.8" fill="none" stroke="#0f766e" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip5775134793602843365)"/>
+<path d="M638.7,-1.6 L677.2,54.3 L715.8,75.0 L754.3,90.3 L792.9,106.4 L831.4,123.9 L870.0,136.0" fill="none" stroke="#c2410c" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip5775134793602843365)"/>
+<path d="M638.7,15.8 L677.2,63.8 L715.8,88.9 L754.3,111.4 L792.9,134.6 L831.4,159.3 L870.0,177.5" fill="none" stroke="#7c3aed" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip5775134793602843365)"/>
+<line x1="648.6666666666666" x2="666.6666666666666" y1="203" y2="203" stroke="#2563eb" stroke-width="2"/>
+<text x="671.7" y="207.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >matrix lr 0.01</text>
+<line x1="648.6666666666666" x2="666.6666666666666" y1="218" y2="218" stroke="#0f766e" stroke-width="2"/>
+<text x="671.7" y="222.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >matrix lr 0.02</text>
+<line x1="648.6666666666666" x2="666.6666666666666" y1="233" y2="233" stroke="#c2410c" stroke-width="2"/>
+<text x="671.7" y="237.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >matrix lr 0.04</text>
+<line x1="648.6666666666666" x2="666.6666666666666" y1="248" y2="248" stroke="#7c3aed" stroke-width="2"/>
+<text x="671.7" y="252.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >matrix lr 0.08</text></svg><figcaption><b><span class="en">Figure 1.</span><span class="zh">图 1。</span></b> <span class="en">Validation runs from the three public sources. Left: Marin 1.2B models trained on 24B tokens with four optimizers (eval loss on C4-en). Middle: StepLaw 908M models at batch 64 x 2048 tokens with four peak learning rates (training loss). Right: nanochat d24 runs with four matrix learning rates. The three panels are on different loss scales because they use different tokenizers and eval sets.</span><span class="zh">三个公开来源的验证集运行。左：Marin 12 亿参数模型、240 亿 token、四种优化器（C4-en 验证损失）。中：StepLaw 9.08 亿参数模型、批大小 64×2048 token、四个峰值学习率（训练损失）。右：nanochat d24、四个矩阵学习率。三个面板的损失尺度不同，因为分词器和验证集不同。</span></figcaption></figure></div>
+<section class="col">
+<h2><span class="en">Validation results with train-only model selection</span><span class="zh">只用训练集做模型选择的验证集结果</span></h2>
+<p class="en ">The public validation split keeps NCPL's out-of-distribution rule: the 1,109 Marin and StepLaw runs above 430M parameters, while training runs are all at or below 430M. Every prediction there is a scale extrapolation. In v0 we chose models and blend weights on this split and then reported on it, so the v0 comparison with NCPL was not clean. Below, every baseline is retrained with all choices made on an internal split of the training data, and NCPL's released checkpoint is run by us on the same runs.</p><p class="zh ">公开验证集沿用 NCPL 的分布外划分：1,109 个 4.3 亿参数以上的 Marin 与 StepLaw 运行，而训练集全部不超过 4.3 亿参数，因此每个预测都是规模外推。v0 在这个划分上选择模型和融合权重，再在同一划分上报告结果，所以 v0 与 NCPL 的比较并不干净。下面每个基线都只在训练集的内部划分上做全部选择后重新训练，NCPL 发布的检查点也由我们在同一批运行上运行。</p>
+<p class="en ">NCPL released two checkpoints. Run with the authors' code on the 1,109 out-of-distribution validation runs, the final checkpoint reaches a final-loss MAE of 0.0189 on Marin and 0.0204 on StepLaw, and the intermediate checkpoint 0.0130 and 0.0216; the paper reports 0.0168 and 0.0223. Neither checkpoint reproduces the paper's Marin MAE within 10% (+12% and &minus;23%); both are within 10% on StepLaw. The released training code saves both the checkpoint with the lowest in-distribution validation loss and the one with the lowest out-of-distribution validation loss, and which one was released is not stated, so NCPL's numbers on this split may also be selection-biased. Only the intermediate checkpoint predicts whole curves well: its curve MAE is 0.0235 on Marin and 0.0347 on StepLaw.</p><p class="zh ">NCPL 发布了两个检查点。用作者的代码在 1,109 个分布外验证运行上运行，final 检查点的最终损失 MAE 在 Marin 上为 0.0189、StepLaw 上为 0.0204；intermediate 检查点为 0.0130 和 0.0216；论文报告的是 0.0168 和 0.0223。两个检查点在 Marin 上都没有把论文的 MAE 复现到 10% 以内（+12% 和 &minus;23%）；在 StepLaw 上都在 10% 以内。发布的训练代码会同时保存分布内验证损失最低和分布外验证损失最低的检查点，而发布的是哪一个并未说明，所以 NCPL 在这个划分上的数字也可能带有选择偏差。只有 intermediate 检查点能较好地预测整条曲线：曲线 MAE 在 Marin 上为 0.0235，StepLaw 上为 0.0347。</p>
+<p class="en ">Our strongest baseline is the per-source tree model <code>xgboost_ultimate</code>. We selected its settings on the training split in two ways: a pre-registered size split (fit on runs up to 300M, select on 300M-430M) and grouped 5-fold cross-validation. Its final-loss MAE on Marin is 0.0264 with the size split and 0.0183 with cross-validation, against 0.0130 for NCPL-intermediate, 0.0189 for NCPL-final and 0.0168 in the paper. On StepLaw it is 0.0169 under both protocols, against 0.0216 and 0.0204. In paired comparisons on curve MAE (NCPL-intermediate minus ours), NCPL is better on Marin under both protocols (-0.0330 [-0.0357, -0.0302] and -0.0037 [-0.0051, -0.0021]) and the tree model is better on StepLaw (+0.0028 [+0.0009, +0.0048]); averaged over the two sources they are tied under cross-validation (-0.0004 [-0.0016, +0.0009]). In v0 the same model reached 0.0157 on Marin with a blend chosen on this split; cross-validation on train picks a similar blend and reaches 0.0183. The v0 statement that it beats NCPL on both sources is withdrawn because neither train-only protocol supports it on Marin; the hidden test decides the comparison.</p><p class="zh ">我们最强的基线是按来源建模的树模型 <code>xgboost_ultimate</code>。我们用两种方式只在训练集上选择它的设置：预先确定的规模划分（在不超过 3 亿参数的运行上拟合，在 3 亿到 4.3 亿之间的运行上选择）和分组 5 折交叉验证。它在 Marin 上的最终损失 MAE 用规模划分为 0.0264，用交叉验证为 0.0183；NCPL-intermediate 为 0.0130，NCPL-final 为 0.0189，论文为 0.0168。在 StepLaw 上两种方式都是 0.0169，NCPL 两个检查点为 0.0216 和 0.0204。曲线 MAE 的配对比较（NCPL-intermediate 减我们）中，两种方式下 NCPL 都在 Marin 上更好（-0.0330 [-0.0357, -0.0302] 和 -0.0037 [-0.0051, -0.0021]），树模型在 StepLaw 上更好（+0.0028 [+0.0009, +0.0048]）；在交叉验证下对两个来源取平均，两者持平（-0.0004 [-0.0016, +0.0009]）。v0 中同一模型在 Marin 上达到 0.0157，用的是在这个划分上选的融合比例；在训练集上做交叉验证会选出相近的比例，得到 0.0183。v0 中“在两个来源上都优于 NCPL”的说法撤回，因为两种只用训练集的选择方式都不能在 Marin 上支持它；这个比较由隐藏测试集决定。</p>
+</section>
+<div class="wide"><figure><svg viewBox="0 0 880 260" width="100%" role="img" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#e5e7eb"/><line x1="0" y1="0" x2="0" y2="6" stroke="#9ca3af" stroke-width="2"/></pattern></defs>
+<text x="270.0" y="18.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >Marin (415 runs &gt; 430M)</text>
+<line x1="270.0" x2="270.0" y1="28" y2="226" stroke="#e5e7eb"/>
+<text x="270.0" y="241.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0</text>
+<line x1="338.0" x2="338.0" y1="28" y2="226" stroke="#e5e7eb"/>
+<text x="338.0" y="241.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.020</text>
+<line x1="406.0" x2="406.0" y1="28" y2="226" stroke="#e5e7eb"/>
+<text x="406.0" y="241.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.040</text>
+<line x1="474.0" x2="474.0" y1="28" y2="226" stroke="#e5e7eb"/>
+<text x="474.0" y="241.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.060</text>
+<text x="260.0" y="48.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >NCPL ft-1.7B (paper Table 1)</text>
+<rect x="270.0" y="38.0" width="57.1" height="16" fill="#7c3aed" rx="2"/>
+<text x="332.1" y="48.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0168</text>
+<text x="260.0" y="72.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >NCPL-final ckpt (our run)</text>
+<rect x="270.0" y="62.0" width="64.3" height="16" fill="#7c3aed" rx="2"/>
+<text x="339.3" y="72.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0189</text>
+<text x="260.0" y="96.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >NCPL-intermediate ckpt (our run)</text>
+<rect x="270.0" y="86.0" width="44.3" height="16" fill="#7c3aed" rx="2"/>
+<text x="319.3" y="96.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0130</text>
+<text x="260.0" y="120.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >xgboost_ultimate, train-only (size split)</text>
+<rect x="270.0" y="110.0" width="89.7" height="16" fill="#2563eb" rx="2"/>
+<text x="364.7" y="120.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0264</text>
+<text x="260.0" y="144.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >xgboost_ultimate, train-only (5-fold CV)</text>
+<rect x="270.0" y="134.0" width="62.1" height="16" fill="#2563eb" rx="2"/>
+<text x="337.1" y="144.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0183</text>
+<text x="260.0" y="168.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >pca_xgboost, train-only</text>
+<rect x="270.0" y="158.0" width="96.3" height="16" fill="#2563eb" rx="2"/>
+<text x="371.3" y="168.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0283</text>
+<text x="260.0" y="192.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >xgboost_v2, train-only</text>
+<rect x="270.0" y="182.0" width="220.3" height="16" fill="#2563eb" rx="2"/>
+<text x="495.3" y="192.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0648</text>
+<text x="260.0" y="216.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >xgboost_ultimate, v0 (val-selected)</text>
+<rect x="270.0" y="206.0" width="53.4" height="16" fill="url(#hatch)" stroke="#9ca3af" stroke-width="1" rx="2"/>
+<text x="328.4" y="216.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0157</text>
+<text x="389.0" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >final-loss MAE (nats)</text>
+<text x="582.0" y="18.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >StepLaw (694 runs &gt; 430M)</text>
+<line x1="582.0" x2="582.0" y1="28" y2="226" stroke="#e5e7eb"/>
+<text x="582.0" y="241.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0</text>
+<line x1="650.0" x2="650.0" y1="28" y2="226" stroke="#e5e7eb"/>
+<text x="650.0" y="241.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.020</text>
+<line x1="718.0" x2="718.0" y1="28" y2="226" stroke="#e5e7eb"/>
+<text x="718.0" y="241.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.040</text>
+<line x1="786.0" x2="786.0" y1="28" y2="226" stroke="#e5e7eb"/>
+<text x="786.0" y="241.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.060</text>
+<rect x="582.0" y="38.0" width="75.8" height="16" fill="#7c3aed" rx="2"/>
+<text x="662.8" y="48.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0223</text>
+<rect x="582.0" y="62.0" width="69.4" height="16" fill="#7c3aed" rx="2"/>
+<text x="656.4" y="72.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0204</text>
+<rect x="582.0" y="86.0" width="73.5" height="16" fill="#7c3aed" rx="2"/>
+<text x="660.5" y="96.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0216</text>
+<rect x="582.0" y="110.0" width="57.4" height="16" fill="#2563eb" rx="2"/>
+<text x="644.4" y="120.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0169</text>
+<rect x="582.0" y="134.0" width="57.4" height="16" fill="#2563eb" rx="2"/>
+<text x="644.4" y="144.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0169</text>
+<text x="586.0" y="168.9" font-size="11" text-anchor="start" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.088 (off scale)</text>
+<rect x="582.0" y="182.0" width="114.8" height="16" fill="#2563eb" rx="2"/>
+<text x="701.8" y="192.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0338</text>
+<rect x="582.0" y="206.0" width="57.5" height="16" fill="url(#hatch)" stroke="#9ca3af" stroke-width="1" rx="2"/>
+<text x="644.5" y="216.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0169</text>
+<text x="701.0" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >final-loss MAE (nats)</text></svg><figcaption><b><span class="en">Figure 2.</span><span class="zh">图 2。</span></b> <span class="en">Final-loss MAE on the NCPL out-of-distribution validation runs, measured against NCPL's own final-loss labels (the quantity in NCPL's Table 1). Purple: NCPL, from the paper and from our runs of the two released checkpoints. Blue: our baselines with all choices made on the training split (two selection protocols for xgboost_ultimate). Grey hatched: the v0 number, whose blend was chosen on this split. Values beyond the axis are printed.</span><span class="zh">NCPL 分布外验证运行上的最终损失 MAE，以 NCPL 自己的最终损失标签为准（即 NCPL 表 1 中的量）。紫色：NCPL，来自论文以及我们对两个发布检查点的运行。蓝色：所有选择都在训练集上完成的基线（xgboost_ultimate 用了两种选择方式）。灰色斜纹：v0 的数字，其融合比例是在这个划分上选的。超出坐标轴的数值直接标出。</span></figcaption></figure></div>
+<section class="col"><table><thead><tr><th>Method</th><th>Selection</th><th class="n">Marin (415)</th><th class="n">StepLaw (694)</th><th class="n">nanochat (220)</th></tr></thead><tbody><tr><td>NCPL-intermediate</td><td>released checkpoint</td><td class="n">0.0235 <span class='note'>&plusmn;0.0015</span></td><td class="n">0.0347 <span class='note'>&plusmn;0.0042</span></td><td class="n">n/a</td></tr><tr><td><code>xgboost_ultimate</code></td><td>train-only, size split</td><td class="n">0.0565 <span class='note'>&plusmn;0.0029</span></td><td class="n">0.0319 <span class='note'>&plusmn;0.0041</span></td><td class="n">0.2185 <span class='note'>&plusmn;0.0161</span></td></tr><tr><td><code>xgboost_ultimate_kfold</code></td><td>train-only, grouped 5-fold CV</td><td class="n">0.0272 <span class='note'>&plusmn;0.0016</span></td><td class="n">0.0319 <span class='note'>&plusmn;0.0041</span></td><td class="n">0.2185 <span class='note'>&plusmn;0.0161</span></td></tr><tr><td><code>xgboost_ensemble</code></td><td>train-only</td><td class="n">0.0631 <span class='note'>&plusmn;0.0045</span></td><td class="n">0.0395 <span class='note'>&plusmn;0.0040</span></td><td class="n">0.4219 <span class='note'>&plusmn;0.0224</span></td></tr><tr><td><code>xgboost</code></td><td>train-only</td><td class="n">0.0751 <span class='note'>&plusmn;0.0034</span></td><td class="n">0.0444 <span class='note'>&plusmn;0.0040</span></td><td class="n">0.2710 <span class='note'>&plusmn;0.0176</span></td></tr><tr><td><code>xgboost_v2</code></td><td>train-only</td><td class="n">0.0812 <span class='note'>&plusmn;0.0034</span></td><td class="n">0.0429 <span class='note'>&plusmn;0.0035</span></td><td class="n">0.3492 <span class='note'>&plusmn;0.0146</span></td></tr><tr><td><code>pca_xgboost</code></td><td>train-only</td><td class="n">0.0342 <span class='note'>&plusmn;0.0023</span></td><td class="n">0.1170 <span class='note'>&plusmn;0.0043</span></td><td class="n">0.5131 <span class='note'>&plusmn;0.0251</span></td></tr><tr><td><code>mlp</code></td><td>train-only</td><td class="n">0.0754 <span class='note'>&plusmn;0.0111</span></td><td class="n">0.0854 <span class='note'>&plusmn;0.0073</span></td><td class="n">n/a</td></tr><tr><td><code>chinchilla_refit</code></td><td>train-only</td><td class="n">0.5143 <span class='note'>&plusmn;0.0058</span></td><td class="n">0.3344 <span class='note'>&plusmn;0.0066</span></td><td class="n">0.8513 <span class='note'>&plusmn;0.0335</span></td></tr><tr><td><code>chinchilla</code></td><td>none (published coefficients)</td><td class="n">0.4599 <span class='note'>&plusmn;0.0049</span></td><td class="n">0.4867 <span class='note'>&plusmn;0.0105</span></td><td class="n">0.8189 <span class='note'>&plusmn;0.0325</span></td></tr><tr><td><code>xgboost_ultimate_v0settings</code></td><td><span class='tag v0'>val-selected (v0 blend)</span></td><td class="n">0.0289 <span class='note'>&plusmn;0.0017</span></td><td class="n">0.0319 <span class='note'>&plusmn;0.0041</span></td><td class="n">0.1783 <span class='note'>&plusmn;0.0117</span></td></tr></tbody></table>
+<p class="en note">Curve MAE (nats) over the last 90% of each run, each run weighted equally; &plusmn; is the half-width of the 95% bootstrap interval. Validation split, one seed per run. NCPL-intermediate curves are obtained by querying the checkpoint at every eval step; it has no nanochat input format. The MLP baseline predicts negative losses on nanochat d24 runs, which the fail-closed validator rejects, so it is scored on the NCPL sources only.</p><p class="zh note">曲线 MAE（nats），取每个运行训练后 90% 的检查点，每个运行等权；&plusmn; 为 95% bootstrap 区间的半宽。验证集，每个运行一个种子。NCPL-intermediate 的曲线是在每个评估步查询检查点得到的；它没有 nanochat 的输入格式。MLP 基线对 nanochat d24 运行预测出负的损失，被严格校验拒绝，因此只在 NCPL 两个来源上计分。</p></section>
+<section class="col">
+<h2><span class="en">How the hidden test is built</span><span class="zh">隐藏测试集如何构建</span></h2>
+<p class="en ">The hidden test consists of runs that we train ourselves and never publish. Public data cannot serve as a test: anyone can download it, and a frontier language model may have read it during pretraining. Test runs are grouped into families. A family is one training pipeline (code, data, tokenizer, eval set) and one space of recipes. Each family also has public calibration runs from the same pipeline, so that a predictor can learn the family's loss level; the hidden runs lie beyond them along one axis.</p><p class="zh ">隐藏测试集由我们自己训练、从不公开的运行组成。公开数据不能当测试集：任何人都能下载，前沿语言模型也可能在预训练中读到过。测试运行按族（family）分组。一个族是一条训练流水线（代码、数据、分词器、验证集）加一个配方空间。每个族还有来自同一流水线的公开校准运行，让预测器能学到该族的损失水平；隐藏运行沿某一个轴位于校准运行之外。</p>
+<table><thead><tr><th>Part</th><th>Family</th><th>Pipeline</th><th>Public calibration</th><th>Hidden runs</th></tr></thead><tbody><tr><td>A</td><td>Marin recipe on Nemotron-CC (TPU)</td><td>Marin optimizer-sweep recipe in Levanter on TPU v4, Llama-3 tokenizer, Paloma C4-en eval; Marin's current Nemotron-CC data mix</td><td>130M, AdamW and Muon at the published best settings</td><td>300M, new hyper-parameters (520M runs take about 11 h each on the TPUs available tonight)</td></tr><tr><td>A</td><td>StepLaw-style (GPU)</td><td>StepLaw widths and depths, AdamW, cosine to 1e-5, in PyTorch on GPU; DCLM-baseline text, GPT-NeoX tokenizer, held-out DCLM and C4-en eval</td><td>72M-372M, Sobol over learning rate and batch</td><td>451M</td></tr><tr><td>B</td><td>new schedules (GPU)</td><td>same GPU pipeline</td><td>cosine runs of the StepLaw-style family</td><td>WSD with 10/20/30% decay, 1-sqrt cooldown</td></tr><tr><td>B</td><td>new optimizers (GPU)</td><td>same GPU pipeline</td><td>AdamW, NAdamW, Cautious, Mars, Muon, Lion</td><td>AdEMAMix, signum, Adafactor, Schedule-Free AdamW</td></tr><tr><td>B</td><td>architecture, scale, length</td><td>fleet pipelines</td><td>planned</td><td>GQA, SwiGLU, aspect ratio; 2B+ params; 80+ tokens/param</td></tr></tbody></table>
+<p class="en "><b>Two seeds per config, and the floor.</b> Two runs that differ only in the random seed end at different losses. A predictor never sees the seed, so the best it can do is predict their mean. Each hidden config is therefore trained twice, the target is the seed-mean curve, and the floor is the mean of |seed 1 &minus; seed 2| / 2, which for independent Gaussian seed noise is distributed like the error of a perfect predictor. Every metric is printed with its floor.</p><p class="zh "><b>每个配置两个种子，以及下限。</b>只差随机种子的两次运行，最终损失也不同。预测器看不到种子，最多只能预测两者的均值。所以每个隐藏配置训练两次，目标是两个种子的平均曲线，下限是 |种子1 &minus; 种子2| / 2 的均值；在种子噪声独立且服从高斯分布时，它与完美预测器的误差同分布。每个指标都和它的下限一起报告。</p>
+<p class="en "><b>Metric and weighting.</b> For each config we take the mean absolute error over the checkpoints in the last 90% of training (curve MAE, in nats) and the error at the final checkpoint. Each config weighs the same within its family, and each family weighs the same in the overall score. v0 pooled all (run, step) points, which let StepLaw, with about 87 checkpoints per run against about 24 for Marin, dominate the score (Figure 3). Final-loss MAE, RMSE and Spearman correlation per family are reported for comparison with NCPL's Table 1. Two predictors are compared with a paired bootstrap over configs, and one is called better only if the 95% interval of the difference excludes zero.</p><p class="zh "><b>指标与加权。</b>对每个配置，取训练后 90% 区间内各检查点的平均绝对误差（曲线 MAE，单位 nats），以及最后一个检查点的误差。族内每个配置等权，总分中每个族等权。v0 把所有 (运行, 步) 点混在一起平均，StepLaw 每次运行约 87 个检查点、Marin 约 24 个，于是 StepLaw 主导了分数（图 3）。为了和 NCPL 表 1 对比，也按族报告最终损失的 MAE、RMSE 和 Spearman 相关。两个预测器用按配置配对的 bootstrap 比较，只有差值的 95% 区间不含 0 时才说一个更好。</p>
+</section>
+<div class="wide"><figure><svg viewBox="0 0 880 260" width="100%" role="img" xmlns="http://www.w3.org/2000/svg"><text x="56.0" y="16.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" ></text>
+<line x1="56" x2="870" y1="214.0" y2="214.0" stroke="#e5e7eb"/>
+<text x="50.0" y="218.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0%</text>
+<line x1="56" x2="870" y1="165.9" y2="165.9" stroke="#e5e7eb"/>
+<text x="50.0" y="169.9" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >25%</text>
+<line x1="56" x2="870" y1="117.8" y2="117.8" stroke="#e5e7eb"/>
+<text x="50.0" y="121.8" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >50%</text>
+<line x1="56" x2="870" y1="69.8" y2="69.8" stroke="#e5e7eb"/>
+<text x="50.0" y="73.8" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >75%</text>
+<text x="191.7" y="232.0" font-size="12" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >Marin</text>
+<rect x="149.7" y="153.9" width="39.0" height="60.1" fill="#2563eb" rx="2"/>
+<text x="169.2" y="149.9" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >31%</text>
+<rect x="191.7" y="188.6" width="39.0" height="25.4" fill="#9ca3af" rx="2"/>
+<text x="211.2" y="184.6" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >13%</text>
+<text x="463.0" y="232.0" font-size="12" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >StepLaw</text>
+<rect x="421.0" y="113.6" width="39.0" height="100.4" fill="#2563eb" rx="2"/>
+<text x="440.5" y="109.6" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >52%</text>
+<rect x="463.0" y="62.7" width="39.0" height="151.3" fill="#9ca3af" rx="2"/>
+<text x="482.5" y="58.7" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >79%</text>
+<text x="734.3" y="232.0" font-size="12" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >nanochat</text>
+<rect x="692.3" y="182.2" width="39.0" height="31.8" fill="#2563eb" rx="2"/>
+<text x="711.8" y="178.2" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >17%</text>
+<rect x="734.3" y="198.4" width="39.0" height="15.6" fill="#9ca3af" rx="2"/>
+<text x="753.8" y="194.4" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >8%</text>
+<rect x="66" y="246" width="12" height="10" fill="#2563eb"/>
+<text x="83.0" y="255.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >share of runs (v1 weight)</text>
+<rect x="256" y="246" width="12" height="10" fill="#9ca3af"/>
+<text x="273.0" y="255.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >share of pooled points (v0 weight)</text>
+<text x="12.0" y="127.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" transform="rotate(-90 12 127.0)">% of val</text></svg><figcaption><b><span class="en">Figure 3.</span><span class="zh">图 3。</span></b> <span class="en">Share of each source in the public validation split, counted by runs (the v1 weight) and by pooled (run, step) points (the v0 weight). Val has 415 Marin, 694 StepLaw and 220 nanochat runs.</span><span class="zh">公开验证集中各来源所占比例：按运行计（v1 的权重）与按混合的 (运行, 步) 点计（v0 的权重）。验证集有 415 个 Marin、694 个 StepLaw、220 个 nanochat 运行。</span></figcaption></figure></div>
+<section class="col">
+<h3><span class="en">How large is the floor? A first estimate from public data</span><span class="zh">下限有多大？来自公开数据的初步估计</span></h3>
+<p class="en ">The public Marin data already contains a rough version of the seed experiment. 530 Marin runs fall into 152 groups whose recorded configs are identical. Some are re-runs, some differ in settings the logs do not record, so this overestimates seed noise. Within these groups the final losses differ by a median of 0.0031 nats and a mean of 0.0068 (half the pairwise difference, 1304 pairs). The best final-loss MAE on Marin validation is 0.013 (NCPL-intermediate), several times larger, so most of the error of current predictors is not seed noise.</p><p class="zh ">公开的 Marin 数据里已经有一个粗糙版本的种子实验：530 个 Marin 运行落在 152 组里，每组记录下来的配置完全相同。其中有的是重跑，有的在日志未记录的设置上不同，所以这会高估种子噪声。组内最终损失之差（成对差值的一半，共 1304 对）的中位数是 0.0031 nats，均值 0.0068。Marin 验证集上最好的最终损失 MAE 是 0.013（NCPL-intermediate），大好几倍，因此当前预测器的大部分误差不是种子噪声。</p>
+</section>
+<div class="wide"><figure><svg viewBox="0 0 880 250" width="100%" role="img" xmlns="http://www.w3.org/2000/svg"><text x="56.0" y="16.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" ></text>
+<line x1="56" x2="870" y1="204.0" y2="204.0" stroke="#e5e7eb"/>
+<text x="50.0" y="208.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0%</text>
+<line x1="56" x2="870" y1="150.6" y2="150.6" stroke="#e5e7eb"/>
+<text x="50.0" y="154.6" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >10%</text>
+<line x1="56" x2="870" y1="97.1" y2="97.1" stroke="#e5e7eb"/>
+<text x="50.0" y="101.1" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >20%</text>
+<line x1="56" x2="870" y1="43.7" y2="43.7" stroke="#e5e7eb"/>
+<text x="50.0" y="47.7" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >30%</text>
+<text x="106.9" y="222.0" font-size="12" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >&lt;0.001</text>
+<rect x="85.9" y="86.4" width="39.0" height="117.6" fill="#2563eb" rx="2"/>
+<text x="105.4" y="82.4" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >22%</text>
+<text x="208.6" y="222.0" font-size="12" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.001-0.002</text>
+<rect x="187.6" y="118.8" width="39.0" height="85.2" fill="#2563eb" rx="2"/>
+<text x="207.1" y="114.8" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >16%</text>
+<text x="310.4" y="222.0" font-size="12" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.002-0.005</text>
+<rect x="289.4" y="61.4" width="39.0" height="142.6" fill="#2563eb" rx="2"/>
+<text x="308.9" y="57.4" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >27%</text>
+<text x="412.1" y="222.0" font-size="12" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.005-0.01</text>
+<rect x="391.1" y="101.1" width="39.0" height="102.9" fill="#2563eb" rx="2"/>
+<text x="410.6" y="97.1" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >19%</text>
+<text x="513.9" y="222.0" font-size="12" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.01-0.02</text>
+<rect x="492.9" y="155.6" width="39.0" height="48.4" fill="#2563eb" rx="2"/>
+<text x="512.4" y="151.6" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >9%</text>
+<text x="615.6" y="222.0" font-size="12" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.02-0.05</text>
+<rect x="594.6" y="171.6" width="39.0" height="32.4" fill="#2563eb" rx="2"/>
+<text x="614.1" y="167.6" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >6%</text>
+<text x="717.4" y="222.0" font-size="12" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.05-0.1</text>
+<rect x="696.4" y="202.8" width="39.0" height="1.2" fill="#2563eb" rx="2"/>
+<text x="715.9" y="198.8" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0%</text>
+<text x="819.1" y="222.0" font-size="12" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >&gt;0.1</text>
+<rect x="798.1" y="199.9" width="39.0" height="4.1" fill="#2563eb" rx="2"/>
+<text x="817.6" y="195.9" font-size="10" text-anchor="middle" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >1%</text>
+<rect x="66" y="236" width="12" height="10" fill="#2563eb"/>
+<text x="83.0" y="245.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >share of pairs</text>
+<text x="12.0" y="122.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" transform="rotate(-90 12 122.0)">% of pairs</text></svg><figcaption><b><span class="en">Figure 4.</span><span class="zh">图 4。</span></b> <span class="en">Half the difference in final loss between two public Marin runs with identical recorded configs (1304 pairs from 152 groups). Bars give the share of pairs in each range (nats).</span><span class="zh">记录配置完全相同的两个公开 Marin 运行之间最终损失差值的一半（来自 152 组的 1304 对）。柱子表示落在各区间（nats）的配对比例。</span></figcaption></figure></div>
+<section class="col">
+<h3><span class="en">Seed noise in the first fleet runs</span><span class="zh">首批车队运行中的种子噪声</span></h3>
+<p class="en ">Two fleet families have public runs with two seeds: the GPU StepLaw-style family (AdamW on DCLM text with the GPT-NeoX tokenizer, 4 tokens per parameter, eval every 8.4M tokens on a fixed 2M-token held-out DCLM set) and the TPU Marin-recipe family on Nemotron-CC (130M, eval on Paloma C4-en). Of 18 public calibration runs, 6 configs have two seeds. Over the 4 stable pairs the floor, half the seed-to-seed difference, is 0.0044 nats averaged over the last 90% of the curve and 0.0018 at the final step (curve / final: TPU Marin recipe 130m: 0.0037 / 0.0012; GPU StepLaw-style 124m: 0.0052 / 0.0024; GPU StepLaw-style 200m: 0.0052 / 0.0025). Restarting a run from a checkpoint after a kill changes its final loss by 0.0008 nats, well below the seed spread. Two GPU pairs at high learning rate and small batch split apart, with final losses differing by 2.69, 1.74 nats: the loss blew up in one seed, or in both at different times. StepLaw's own published runs show the same region (at learning rate 2e-3 or more and batch 64k tokens or less, 19 to 23 of the 50 to 60 runs per size from 200M to 451M have a loss rise of more than 0.3 nats). So the floor is a few thousandths of a nat for stable configs and of order one nat at the edge of stability; such configs are kept out of the primary metric and reported in a separate stability table.</p><p class="zh ">有两个车队族的公开运行带两个种子：GPU 上的 StepLaw 风格族（在 DCLM 文本上用 GPT-NeoX 分词器训练 AdamW，每个参数 4 个 token，每 840 万 token 在固定的 200 万 token DCLM 留出集上评估一次），以及 TPU 上 Nemotron-CC 数据的 Marin 配方族（1.3 亿参数，在 Paloma C4-en 上评估）。18 个公开校准运行中，有 6 个配置带两个种子。在 4 个稳定配对上，下限（两个种子之差的一半）在曲线后 90% 上平均为 0.0044 nats，在最后一步为 0.0018（曲线 / 最终：TPU Marin recipe 130m: 0.0037 / 0.0012; GPU StepLaw-style 124m: 0.0052 / 0.0024; GPU StepLaw-style 200m: 0.0052 / 0.0025）。运行被中断后从检查点恢复，最终损失只变化 0.0008 nats，远小于种子差异。另有 2 个 GPU 配对在大学习率、小批量下分道扬镳，最终损失相差 2.69, 1.74 nats：损失在一个种子中发散，或在两个种子中于不同时间发散。StepLaw 自己发表的运行在同一区域也是如此（学习率不低于 2e-3、批量不超过 64k token 时，2 亿到 4.5 亿参数的每个规模 50 到 60 个运行中有 19 到 23 个损失回升超过 0.3 nats）。所以稳定配置的下限只有千分之几 nat，处在稳定性边缘的配置则是 1 nat 量级；这类配置不计入主指标，单独列在稳定性表中。</p>
+</section>
+<div class="wide"><figure><svg viewBox="0 0 880 280" width="100%" role="img" xmlns="http://www.w3.org/2000/svg"><text x="52.0" y="16.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >GPU StepLaw-style, 124M</text>
+<line x1="52.0" x2="283.3333333333333" y1="225.1" y2="225.1" stroke="#e5e7eb"/>
+<text x="46.0" y="229.1" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3.75</text>
+<line x1="52.0" x2="283.3333333333333" y1="171.7" y2="171.7" stroke="#e5e7eb"/>
+<text x="46.0" y="175.7" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >4</text>
+<line x1="52.0" x2="283.3333333333333" y1="118.4" y2="118.4" stroke="#e5e7eb"/>
+<text x="46.0" y="122.4" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >4.25</text>
+<line x1="52.0" x2="283.3333333333333" y1="65.0" y2="65.0" stroke="#e5e7eb"/>
+<text x="46.0" y="69.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >4.5</text>
+<line x1="109.1" x2="109.1" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="109.1" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >200M</text>
+<line x1="166.5" x2="166.5" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="166.5" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >300M</text>
+<line x1="224.0" x2="224.0" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="224.0" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >400M</text>
+<line x1="281.4" x2="281.4" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="281.4" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >500M</text>
+<line x1="52.0" x2="283.3333333333333" y1="240" y2="240" stroke="#9ca3af"/>
+<text x="167.7" y="274.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >tokens</text>
+<text x="12.0" y="133.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" transform="rotate(-90 12.0 133.0)">eval loss (nats)</text>
+<clipPath id="clip4915023755389515105"><rect x="52.0" y="26" width="231.33333333333331" height="214"/></clipPath>
+<path d="M52.0,30.1 L56.8,41.6 L61.6,60.6 L66.5,73.1 L71.3,90.1 L76.1,98.5 L80.9,99.9 L85.7,114.3 L90.6,117.0 L95.4,127.6 L100.2,134.5 L105.0,140.8 L109.8,143.0 L114.7,149.7 L119.5,154.8 L124.3,158.5 L129.1,162.5 L133.9,167.4 L138.8,171.1 L143.6,174.4 L148.4,178.2 L153.2,182.1 L158.0,185.7 L162.8,188.7 L167.7,192.0 L172.5,195.1 L177.3,198.3 L182.1,201.4 L186.9,204.2 L191.8,206.7 L196.6,209.7 L201.4,212.1 L206.2,214.7 L211.0,217.4 L215.9,219.6 L220.7,221.6 L225.5,223.7 L230.3,225.7 L235.1,227.4 L240.0,229.0 L244.8,230.3 L249.6,231.4 L254.4,232.4 L259.2,233.2 L264.1,233.8 L268.9,234.3 L273.7,234.5 L278.5,234.8 L283.3,234.9" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip4915023755389515105)"/>
+<path d="M52.0,35.3 L56.8,52.0 L61.6,67.1 L66.5,79.5 L71.3,90.7 L76.1,100.3 L80.9,109.1 L85.7,116.9 L90.6,124.0 L95.4,131.2 L100.2,136.2 L105.0,141.6 L109.8,145.8 L114.7,150.9 L119.5,156.8 L124.3,160.1 L129.1,164.8 L133.9,167.9 L138.8,172.8 L143.6,176.2 L148.4,179.5 L153.2,181.3 L158.0,185.9 L162.8,189.7 L167.7,193.3 L172.5,196.0 L177.3,199.2 L182.1,202.4 L186.9,205.4 L191.8,207.3 L196.6,210.7 L201.4,213.0 L206.2,216.1 L211.0,218.4 L215.9,220.7 L220.7,222.9 L225.5,224.8 L230.3,226.7 L235.1,228.3 L240.0,229.8 L244.8,231.2 L249.6,232.3 L254.4,233.3 L259.2,234.1 L264.1,234.8 L268.9,235.3 L273.7,235.6 L278.5,235.8 L283.3,235.9" fill="none" stroke="#7c3aed" stroke-width="1.6" stroke-opacity="1" stroke-dasharray="5 3" clip-path="url(#clip4915023755389515105)"/>
+<line x1="127.33333333333331" x2="145.33333333333331" y1="34" y2="34" stroke="#2563eb" stroke-width="2"/>
+<text x="150.3" y="38.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >seed 1</text>
+<line x1="127.33333333333331" x2="145.33333333333331" y1="49" y2="49" stroke="#7c3aed" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="150.3" y="53.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >seed 2</text>
+<text x="345.3" y="16.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >TPU Marin recipe, 130M</text>
+<line x1="345.3333333333333" x2="576.6666666666666" y1="199.6" y2="199.6" stroke="#e5e7eb"/>
+<text x="339.3" y="203.6" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3.6</text>
+<line x1="345.3333333333333" x2="576.6666666666666" y1="145.4" y2="145.4" stroke="#e5e7eb"/>
+<text x="339.3" y="149.4" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3.8</text>
+<line x1="345.3333333333333" x2="576.6666666666666" y1="91.2" y2="91.2" stroke="#e5e7eb"/>
+<text x="339.3" y="95.2" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >4</text>
+<line x1="345.3333333333333" x2="576.6666666666666" y1="37.0" y2="37.0" stroke="#e5e7eb"/>
+<text x="339.3" y="41.0" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >4.2</text>
+<line x1="395.2" x2="395.2" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="395.2" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >1B</text>
+<line x1="449.1" x2="449.1" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="449.1" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >1.5B</text>
+<line x1="502.9" x2="502.9" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="502.9" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >2B</text>
+<line x1="556.8" x2="556.8" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="556.8" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >2.5B</text>
+<line x1="345.3333333333333" x2="576.6666666666666" y1="240" y2="240" stroke="#9ca3af"/>
+<text x="461.0" y="274.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >tokens</text>
+<text x="305.3" y="133.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" transform="rotate(-90 305.3 133.0)">eval loss (nats)</text>
+<clipPath id="clip7652971884931439028"><rect x="345.3333333333333" y="26" width="231.33333333333331" height="214"/></clipPath>
+<path d="M345.3,32.1 L359.8,55.5 L374.2,74.7 L388.7,88.1 L403.2,100.2 L417.6,117.7 L432.1,131.7 L446.5,147.3 L461.0,159.0 L475.5,170.2 L489.9,184.1 L504.4,195.8 L518.8,207.0 L533.3,220.6 L547.8,228.7 L562.2,234.0 L576.7,234.9" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip7652971884931439028)"/>
+<path d="M345.3,30.1 L359.8,57.2 L374.2,70.8 L388.7,84.0 L403.2,100.5 L417.6,116.4 L432.1,129.6 L446.5,144.6 L461.0,158.8 L475.5,171.9 L489.9,184.2 L504.4,197.0 L518.8,209.9 L533.3,219.2 L547.8,229.3 L562.2,234.9 L576.7,235.9" fill="none" stroke="#7c3aed" stroke-width="1.6" stroke-opacity="1" stroke-dasharray="5 3" clip-path="url(#clip7652971884931439028)"/>
+<line x1="420.66666666666663" x2="438.66666666666663" y1="34" y2="34" stroke="#2563eb" stroke-width="2"/>
+<text x="443.7" y="38.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >seed 1</text>
+<line x1="420.66666666666663" x2="438.66666666666663" y1="49" y2="49" stroke="#7c3aed" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="443.7" y="53.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >seed 2</text>
+<text x="638.7" y="16.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >GPU StepLaw-style, 200M</text>
+<line x1="638.6666666666666" x2="870.0" y1="238.2" y2="238.2" stroke="#e5e7eb"/>
+<text x="632.7" y="242.2" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3.6</text>
+<line x1="638.6666666666666" x2="870.0" y1="188.3" y2="188.3" stroke="#e5e7eb"/>
+<text x="632.7" y="192.3" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >3.8</text>
+<line x1="638.6666666666666" x2="870.0" y1="138.4" y2="138.4" stroke="#e5e7eb"/>
+<text x="632.7" y="142.4" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >4</text>
+<line x1="638.6666666666666" x2="870.0" y1="88.5" y2="88.5" stroke="#e5e7eb"/>
+<text x="632.7" y="92.5" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >4.2</text>
+<line x1="638.6666666666666" x2="870.0" y1="38.7" y2="38.7" stroke="#e5e7eb"/>
+<text x="632.7" y="42.7" font-size="11" text-anchor="end" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >4.4</text>
+<line x1="650.4" x2="650.4" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="650.4" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >200M</text>
+<line x1="722.9" x2="722.9" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="722.9" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >400M</text>
+<line x1="795.5" x2="795.5" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="795.5" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >600M</text>
+<line x1="868.1" x2="868.1" y1="240" y2="244" stroke="#9ca3af"/>
+<text x="868.1" y="256.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >800M</text>
+<line x1="638.6666666666666" x2="870.0" y1="240" y2="240" stroke="#9ca3af"/>
+<text x="754.3" y="274.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >tokens</text>
+<text x="598.7" y="133.0" font-size="11" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" transform="rotate(-90 598.7 133.0)">eval loss (nats)</text>
+<clipPath id="clip3540959222317480991"><rect x="638.6666666666666" y="26" width="231.33333333333331" height="214"/></clipPath>
+<path d="M638.7,30.1 L641.7,34.6 L644.8,56.3 L647.8,64.9 L650.8,70.7 L653.9,80.4 L656.9,87.6 L660.0,93.0 L663.0,98.8 L666.1,105.2 L669.1,109.3 L672.1,115.1 L675.2,118.6 L678.2,124.5 L681.3,128.0 L684.3,131.3 L687.4,134.3 L690.4,138.5 L693.5,142.1 L696.5,145.7 L699.5,148.2 L702.6,151.2 L705.6,154.7 L708.7,157.8 L711.7,160.1 L714.8,163.3 L717.8,166.1 L720.9,168.6 L723.9,171.4 L726.9,173.7 L730.0,176.1 L733.0,178.8 L736.1,181.1 L739.1,183.4 L742.2,185.8 L745.2,188.0 L748.2,189.4 L751.3,191.9 L754.3,194.3 L757.4,196.3 L760.4,198.1 L763.5,200.1 L766.5,202.1 L769.6,203.9 L772.6,205.4 L775.6,207.2 L778.7,209.1 L781.7,210.8 L784.8,212.3 L787.8,214.0 L790.9,215.6 L793.9,217.2 L796.9,218.6 L800.0,219.7 L803.0,221.4 L806.1,222.6 L809.1,223.7 L812.2,225.2 L815.2,226.1 L818.3,227.2 L821.3,228.2 L824.3,229.1 L827.4,229.9 L830.4,230.7 L833.5,231.5 L836.5,232.2 L839.6,232.7 L842.6,233.3 L845.6,233.8 L848.7,234.2 L851.7,234.6 L854.8,234.9 L857.8,235.2 L860.9,235.4 L863.9,235.6 L867.0,235.7 L870.0,235.9" fill="none" stroke="#2563eb" stroke-width="1.6" stroke-opacity="1" clip-path="url(#clip3540959222317480991)"/>
+<path d="M638.7,38.3 L641.7,44.6 L644.8,57.4 L647.8,64.6 L650.8,71.8 L653.9,78.6 L656.9,86.4 L660.0,90.1 L663.0,89.5 L666.1,90.1 L669.1,99.2 L672.1,108.4 L675.2,116.0 L678.2,115.6 L681.3,121.3 L684.3,114.9 L687.4,128.6 L690.4,134.9 L693.5,140.1 L696.5,143.5 L699.5,146.9 L702.6,147.6 L705.6,153.2 L708.7,155.3 L711.7,158.2 L714.8,162.1 L717.8,164.3 L720.9,167.0 L723.9,169.5 L726.9,172.8 L730.0,174.7 L733.0,177.5 L736.1,178.8 L739.1,181.1 L742.2,184.2 L745.2,186.5 L748.2,189.0 L751.3,190.6 L754.3,192.6 L757.4,194.7 L760.4,196.8 L763.5,198.8 L766.5,200.5 L769.6,202.6 L772.6,204.2 L775.6,206.1 L778.7,207.8 L781.7,209.5 L784.8,211.2 L787.8,212.6 L790.9,214.3 L793.9,215.7 L796.9,217.1 L800.0,218.7 L803.0,219.8 L806.1,221.3 L809.1,222.5 L812.2,223.6 L815.2,224.8 L818.3,225.9 L821.3,226.9 L824.3,227.8 L827.4,228.7 L830.4,229.4 L833.5,230.2 L836.5,230.9 L839.6,231.4 L842.6,232.1 L845.6,232.4 L848.7,232.9 L851.7,233.3 L854.8,233.6 L857.8,233.9 L860.9,234.1 L863.9,234.3 L867.0,234.5 L870.0,234.6" fill="none" stroke="#7c3aed" stroke-width="1.6" stroke-opacity="1" stroke-dasharray="5 3" clip-path="url(#clip3540959222317480991)"/>
+<line x1="714.0" x2="732.0" y1="34" y2="34" stroke="#2563eb" stroke-width="2"/>
+<text x="737.0" y="38.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >seed 1</text>
+<line x1="714.0" x2="732.0" y1="49" y2="49" stroke="#7c3aed" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="737.0" y="53.0" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >seed 2</text></svg><figcaption><b><span class="en">Figure 5.</span><span class="zh">图 5。</span></b> <span class="en">Two seeds of the same public calibration config, one panel per family and size (GPU StepLaw-style: eval loss on held-out DCLM text; TPU Marin recipe: eval loss on Paloma C4-en; the last 80% of training is shown). The seed changes the initialization and the data order; the eval set is fixed.</span><span class="zh">同一公开校准配置的两个种子，每个族和规模一个面板（GPU StepLaw 风格族：DCLM 留出文本上的验证损失；TPU Marin 配方族：Paloma C4-en 上的验证损失；只画训练后 80%）。种子改变初始化和数据顺序；验证集固定。</span></figcaption></figure></div>
+<section class="col">
+<p class="en "><b>Submissions.</b> A predictor is submitted as code. The eval server runs it in a sandbox without network on the hidden configs, giving it only the config and the code files under opaque ids, and releases family-level metrics with intervals and floors. Per-config errors are never released, each submitter gets one test evaluation per week, and every evaluation is listed.</p><p class="zh "><b>提交方式。</b>预测器以代码形式提交。评测服务器在无网络的沙箱里，对隐藏配置运行它，只提供配置和代码文件（使用不透明的编号），公布按族汇总的指标、置信区间和下限。逐配置的误差从不公开；每个提交者每周只能评测一次；每一次评测都会列出。</p>
+</section>
+<section class="col">
+<h2><span class="en">The LLM-predictor track</span><span class="zh">LLM 预测器赛道</span></h2>
+<p class="en ">A frontier LLM agent can read a recipe, its code and thousands of public curves, and write a prediction. To make that a measurement, each tier fixes what the agent can do, and the harness enforces it. Every result reports tokens and wall time per prediction, because cost is part of the answer.</p><p class="zh ">前沿 LLM 智能体可以读配方、读代码、读上千条公开曲线，然后写出预测。为了让它成为一种测量，每一档规定智能体能做什么，由评测框架强制执行。每个结果都报告每次预测的 token 数和耗时，因为成本也是答案的一部分。</p>
+<table><thead><tr><th><span class="en">Tier</span><span class="zh">档</span></th><th><span class="en">Allowed</span><span class="zh">允许</span></th><th><span class="en">Enforced by</span><span class="zh">强制方式</span></th></tr></thead><tbody><tr><td>T0</td><td><span class="en">read and search the bundle (configs, code, public curves); write predictions</span><span class="zh">读取和搜索资料包（配置、代码、公开曲线）；写预测</span></td><td><span class="en">tool allowlist (Read, Glob, Grep, Write to one file); path hook; transcript audit</span><span class="zh">工具白名单（Read、Glob、Grep、只写一个文件）；路径钩子；对话记录审计</span></td></tr><tr><td>T1</td><td><span class="en">T0 plus Python on CPU: fit models to public data, count parameters and FLOPs. Not allowed: running or training the target model or any shrunk copy, or any network on token inputs</span><span class="zh">T0 加上 CPU 上的 Python：在公开数据上拟合模型，计算参数量和 FLOPs。不允许：运行或训练目标模型或任何缩小的副本，或任何以 token 为输入的网络</span></td><td><span class="en">no network, no GPU, no tokenizers or text; 2 CPU-hours, 8 GB; import hook blocks run code and embedding/attention layers; logs of every script</span><span class="zh">无网络、无 GPU、无分词器和文本；2 CPU 小时、8 GB；导入钩子阻止运行代码与嵌入/注意力层；记录每个脚本</span></td></tr><tr><td>T2</td><td><span class="en">T1 plus small pilot runs (at most 1/4 of the target's parameters) through the harness, within 0.3%, 1% or 3% of the target's FLOPs</span><span class="zh">T1 加上通过评测框架发起的小规模试跑（参数量不超过目标的 1/4），总算力不超过目标 FLOPs 的 0.3%、1% 或 3%</span></td><td><span class="en">pilot API is the only accelerator access; FLOPs metered before launch</span><span class="zh">试跑 API 是唯一的加速器入口；启动前计量 FLOPs</span></td></tr></tbody></table>
+<p class="en ">In a first pilot, Claude Opus 5.5 agents predicted 20 public validation runs (8 Marin, 7 StepLaw, 5 nanochat) in sessions of 10 targets, two sessions per tier. With only the training split visible, the T0 agent (reading only, no code) is better than our best tree model on the 15 Marin and StepLaw targets (curve MAE difference -0.0328 [-0.0465, -0.0180]) and not distinguishable from NCPL-intermediate (-0.0036 [-0.0103, +0.0027]). Per source, NCPL is better on Marin (+0.0062 [+0.0015, +0.0114] for the agent minus NCPL) and the agent is better on StepLaw (-0.0134 [-0.0256, -0.0021]), where training runs that differ from a target only in depth share its data order and the agent copies their bumps. T1 (with a CPU sandbox, at pilot caps) is not distinguishable from T0 (+0.0068 [-0.0037, +0.0177]). Both fail on nanochat, where the step from d8/d12 to d18/d24 is large (curve MAE about 0.15). A T0 prediction cost about 279k input tokens (mostly cache reads), 5k output tokens, $0.26 at list price and 51 s.</p><p class="zh ">在第一次试点中，Claude Opus 5.5 智能体预测了 20 个公开验证运行（8 个 Marin、7 个 StepLaw、5 个 nanochat），每次会话 10 个目标，每档两次会话。只能看到训练集时，T0 智能体（只读、不运行代码）在 15 个 Marin 和 StepLaw 目标上优于我们最好的树模型（曲线 MAE 差 -0.0328 [-0.0465, -0.0180]），与 NCPL-intermediate 无法区分（-0.0036 [-0.0103, +0.0027]）。按来源看，NCPL 在 Marin 上更好（智能体减 NCPL 为 +0.0062 [+0.0015, +0.0114]），智能体在 StepLaw 上更好（-0.0134 [-0.0256, -0.0021]）：那里有只差深度、数据顺序相同的训练运行，智能体照搬了它们的起伏。T1（带 CPU 沙箱，试点上限）与 T0 无法区分（+0.0068 [-0.0037, +0.0177]）。两档在 nanochat 上都失败，从 d8/d12 到 d18/d24 的跨度太大（曲线 MAE 约 0.15）。一次 T0 预测约用 279k 输入 token（大多是缓存读取）、5k 输出 token，按标价 $0.26，耗时 51 秒。</p>
+<p class="en ">When the rest of the validation split is also visible (minus the targets and their re-runs), both tiers reach a curve MAE below 0.01, but that measures lookup: every target has public neighbours that differ in one hyper-parameter, and the agents built each curve from a neighbour plus a difference taken from a matched public pair. These rows are labeled lookup and are not compared with the baselines. All sessions passed the audit; 17 tool calls were denied by the gate, all benign.</p><p class="zh ">如果验证集的其余部分也可见（去掉目标及其重跑），两档的曲线 MAE 都低于 0.01，但这衡量的是查找：每个目标都有只差一个超参数的公开近邻，智能体用近邻曲线加上从匹配的公开配对中取得的差值来构造每条曲线。这些行标为 lookup，不与基线比较。所有会话都通过了审计；门控拒绝了 17 次工具调用，都是无害的。</p>
+</section>
+<div class="wide"><figure><svg viewBox="0 0 880 188" width="100%" role="img" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#e5e7eb"/><line x1="0" y1="0" x2="0" y2="6" stroke="#9ca3af" stroke-width="2"/></pattern></defs>
+<text x="250.0" y="18.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >curve MAE, last 90% (nats)</text>
+<line x1="250.0" x2="250.0" y1="28" y2="154" stroke="#e5e7eb"/>
+<text x="250.0" y="169.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0</text>
+<line x1="356.4" x2="356.4" y1="28" y2="154" stroke="#e5e7eb"/>
+<text x="356.4" y="169.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.05</text>
+<line x1="462.8" x2="462.8" y1="28" y2="154" stroke="#e5e7eb"/>
+<text x="462.8" y="169.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.10</text>
+<text x="240.0" y="48.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >LLM T0 (Opus 5.5), train only</text>
+<rect x="250.0" y="38.0" width="37.2" height="16" fill="#f59e0b" rx="2"/>
+<text x="292.2" y="48.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0175</text>
+<text x="240.0" y="72.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >LLM T1 (Opus 5.5), train only</text>
+<rect x="250.0" y="62.0" width="51.6" height="16" fill="#ea580c" rx="2"/>
+<text x="306.6" y="72.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0242</text>
+<text x="240.0" y="96.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >NCPL-intermediate (released)</text>
+<rect x="250.0" y="86.0" width="44.9" height="16" fill="#7c3aed" rx="2"/>
+<text x="299.9" y="96.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0211</text>
+<text x="240.0" y="120.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >xgboost_ultimate, train-only</text>
+<rect x="250.0" y="110.0" width="107.0" height="16" fill="#2563eb" rx="2"/>
+<text x="362.0" y="120.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0503</text>
+<text x="240.0" y="144.9" font-size="12" text-anchor="end" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >nearest public run (train)</text>
+<rect x="250.0" y="134.0" width="210.2" height="16" fill="#0f766e" rx="2"/>
+<text x="465.2" y="144.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0988</text>
+<text x="572.0" y="18.0" font-size="13" text-anchor="start" fill="#1f2430" font-weight="600" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >final-loss MAE (nats)</text>
+<line x1="572.0" x2="572.0" y1="28" y2="154" stroke="#e5e7eb"/>
+<text x="572.0" y="169.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0</text>
+<line x1="673.8" x2="673.8" y1="28" y2="154" stroke="#e5e7eb"/>
+<text x="673.8" y="169.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.05</text>
+<line x1="775.6" x2="775.6" y1="28" y2="154" stroke="#e5e7eb"/>
+<text x="775.6" y="169.0" font-size="10" text-anchor="middle" fill="#6b7280" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.10</text>
+<rect x="572.0" y="38.0" width="29.0" height="16" fill="#f59e0b" rx="2"/>
+<text x="606.0" y="48.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0142</text>
+<rect x="572.0" y="62.0" width="24.7" height="16" fill="#ea580c" rx="2"/>
+<text x="601.7" y="72.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0121</text>
+<rect x="572.0" y="86.0" width="53.1" height="16" fill="#7c3aed" rx="2"/>
+<text x="630.1" y="96.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0261</text>
+<rect x="572.0" y="110.0" width="66.3" height="16" fill="#2563eb" rx="2"/>
+<text x="643.3" y="120.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.0326</text>
+<rect x="572.0" y="134.0" width="210.2" height="16" fill="#0f766e" rx="2"/>
+<text x="787.2" y="144.9" font-size="11" text-anchor="start" fill="#1f2430" font-weight="normal" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" >0.1032</text></svg><figcaption><b><span class="en">Figure 6.</span><span class="zh">图 6。</span></b> <span class="en">Pilot of the LLM track on 15 public validation runs (8 Marin, 7 StepLaw, all above 430M parameters). Every predictor sees only the training split (runs at or below 430M). Bars are means over the two sources of the per-run error; each source has 7 or 8 runs, so the 95% intervals are wide (see the table). Validation runs are public and may be in the model's pretraining data.</span><span class="zh">LLM 赛道在 15 个公开验证运行上的试点（8 个 Marin、7 个 StepLaw，均在 4.3 亿参数以上）。所有预测器都只看到训练集（不超过 4.3 亿参数的运行）。柱子是两个来源的逐运行误差均值的平均；每个来源只有 7 或 8 个运行，95% 区间较宽（见表）。验证运行是公开的，可能出现在模型的预训练数据中。</span></figcaption></figure></div>
+<section class="col"><table><thead><tr><th>Predictor</th><th>Public data</th><th class="n">Curve MAE</th><th class="n">Final MAE</th><th>Tokens in / out</th><th>USD</th><th>Wall</th></tr></thead><tbody><tr><td>T0, Opus 5.5</td><td>train</td><td class="n">0.0175 <span class='note'>&plusmn;0.0044</span></td><td class="n">0.0142 <span class='note'>&plusmn;0.0076</span></td><td>279k / 5.0k</td><td>$0.26</td><td>51 s</td></tr><tr><td>T1, Opus 5.5</td><td>train</td><td class="n">0.0242 <span class='note'>&plusmn;0.0103</span></td><td class="n">0.0121 <span class='note'>&plusmn;0.0038</span></td><td>147k / 3.9k</td><td>$0.18</td><td>39 s</td></tr><tr><td>T0, Opus 5.5 <span class='tag v0'>lookup</span></td><td>train+val</td><td class="n">0.0084 <span class='note'>&plusmn;0.0038</span></td><td class="n">0.0039 <span class='note'>&plusmn;0.0021</span></td><td>147k / 3.7k</td><td>$0.19</td><td>34 s</td></tr><tr><td>T1, Opus 5.5 <span class='tag v0'>lookup</span></td><td>train+val</td><td class="n">0.0084 <span class='note'>&plusmn;0.0044</span></td><td class="n">0.0027 <span class='note'>&plusmn;0.0016</span></td><td>147k / 2.7k</td><td>$0.15</td><td>26 s</td></tr><tr><td>NCPL-intermediate</td><td>NCPL train</td><td class="n">0.0211 <span class='note'>&plusmn;0.0069</span></td><td class="n">0.0261 <span class='note'>&plusmn;0.0122</span></td><td></td><td></td><td></td></tr><tr><td><code>xgboost_ultimate</code></td><td>train</td><td class="n">0.0503 <span class='note'>&plusmn;0.0130</span></td><td class="n">0.0326 <span class='note'>&plusmn;0.0090</span></td><td></td><td></td><td></td></tr><tr><td>nearest public run</td><td>train</td><td class="n">0.0988 <span class='note'>&plusmn;0.0370</span></td><td class="n">0.1032 <span class='note'>&plusmn;0.0308</span></td><td></td><td></td><td></td></tr></tbody></table><p class="en note">On the 15 Marin and StepLaw targets; &plusmn; is the half-width of the 95% bootstrap interval. Cost columns are per prediction (session totals divided by its 10 targets; list price; input tokens include cache reads). NCPL-intermediate is queried as a curve model here, so its final-loss error differs from the final-loss query used in Figure 2. T1 ran with pilot caps of 120 CPU-seconds per call and 600 per session; the agents used 9 to 80 CPU-seconds per session.</p><p class="zh note">在 15 个 Marin 和 StepLaw 目标上；&plusmn; 为 95% bootstrap 区间的半宽。成本列按每次预测计（会话总量除以 10 个目标；按标价；输入 token 含缓存读取）。这里 NCPL-intermediate 以曲线模式查询，因此其最终损失误差与图 2 中的最终损失查询不同。T1 的试点上限为每次调用 120 CPU 秒、每次会话 600 CPU 秒；智能体每次会话实际用了 9 到 80 CPU 秒。</p></section>
+<section class="col">
+<h2><span class="en">The data</span><span class="zh">数据</span></h2>
+<table><thead><tr><th><span class="en">Source</span><span class="zh">来源</span></th><th class="n"><span class="en">Train</span><span class="zh">训练</span></th><th class="n"><span class="en">Val</span><span class="zh">验证</span></th><th><span class="en">Params</span><span class="zh">参数量</span></th><th><span class="en">Loss</span><span class="zh">损失</span></th></tr></thead><tbody><tr><td>Marin optimizer sweeps (via NCPL)</td><td class="n">2,134</td><td class="n">415</td><td>130M-1.2B</td><td><span class="en">C4-en eval loss, 11 optimizers</span><span class="zh">C4-en 验证损失，11 种优化器</span></td></tr><tr><td>StepLaw (via NCPL)</td><td class="n">1,843</td><td class="n">694</td><td>72M-908M</td><td><span class="en">training loss, AdamW lr x batch</span><span class="zh">训练损失，AdamW 学习率×批大小</span></td></tr><tr><td>nanochat / autoresearch</td><td class="n">590</td><td class="n">220</td><td>d8-d24</td><td><span class="en">training loss, Muon + AdamW</span><span class="zh">训练损失，Muon + AdamW</span></td></tr><tr><td>v1 fleet: Marin recipe on Nemotron-CC (TPU)</td><td class="n">4</td><td class="n">0</td><td>130M</td><td><span class="en">C4-en eval loss, Llama-3 tokenizer</span><span class="zh">C4-en 验证损失，Llama-3 分词器</span></td></tr><tr><td>v1 fleet: StepLaw-style (GPU)</td><td class="n">12</td><td class="n">0</td><td>124M-200M</td><td><span class="en">eval loss on held-out DCLM, GPT-NeoX tokenizer, AdamW lr x batch</span><span class="zh">DCLM 留出集验证损失，GPT-NeoX 分词器，AdamW 学习率×批大小</span></td></tr></tbody></table>
+<p class="en ">The public runs come from published sweeps. To grow the data toward a world model of training, the v1 fleet packs many short runs onto idle TPUs and GPUs and records each run the same way: the complete config, the code that ran and its commit, one tokenizer and fixed held-out eval sets per family, eval at fixed token intervals, repeated seeds, and a Sobol design over size, shape, learning rate, weight decay, batch, warmup and schedule, optimizer, sequence length and data mix. Public runs join the training data; hidden runs stay in private storage.</p><p class="zh ">公开运行来自已发表的扫参。为了让数据朝训练世界模型的方向增长，v1 车队把大量短训练塞进空闲的 TPU 和 GPU，并用同一方式记录每次运行：完整配置、实际运行的代码及其提交号、每族一个分词器和固定的留出验证集、按固定 token 间隔评估、重复种子，以及在规模、形状、学习率、权重衰减、批大小、预热与学习率计划、优化器、序列长度和数据配比上的 Sobol 设计。公开运行加入训练数据，隐藏运行只存放在私有存储中。</p>
 
-    <main id="top">
-      <section class="hero">
-        <div>
-          <h1>Predict the loss curve before the run exists.</h1>
-          <p class="lede">LossCast-Bench is an open benchmark for building world models of deep learning: predictors that forecast LLM pretraining loss from the recipe alone.</p>
-          <div class="actions">
-            <a class="button" href="#paths">Choose your path</a>
-            <a class="button secondary" href="https://github.com/dangxingyu/losscast-bench#one-minute-demo">Run the demo</a>
-          </div>
-          <div class="stats" aria-label="Benchmark snapshot">
-            <div class="stat"><strong>5,896</strong><span>public train/val runs</span></div>
-            <div class="stat"><strong>70,518</strong><span>validation points</span></div>
-            <div class="stat"><strong>26</strong><span>hidden test runs</span></div>
-          </div>
-        </div>
-
-        <aside class="visual" aria-label="Loss curve preview">
-          <div class="visual-head">
-            <div>
-              <h2>Predictor baseline</h2>
-              <p>Validation compares predicted trajectories against the actual loss curve.</p>
-            </div>
-          </div>
-          <svg class="chart" viewBox="0 0 620 360" role="img" aria-label="Example predicted and actual loss curves">
-            <defs>
-              <linearGradient id="gridFade" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stop-color="#f7faff"/>
-                <stop offset="100%" stop-color="#ffffff"/>
-              </linearGradient>
-            </defs>
-            <rect width="620" height="360" fill="url(#gridFade)"/>
-            <g stroke="#d9deea" stroke-width="1">
-              <path d="M70 40H580M70 100H580M70 160H580M70 220H580M70 280H580"/>
-              <path d="M70 40V300M172 40V300M274 40V300M376 40V300M478 40V300M580 40V300"/>
-            </g>
-            <g fill="#5b6374" font-size="12" font-family="Inter, sans-serif">
-              <text x="30" y="45">8.0</text>
-              <text x="30" y="165">5.0</text>
-              <text x="30" y="285">2.0</text>
-              <text x="70" y="330">start</text>
-              <text x="518" y="330">final step</text>
-            </g>
-            <path d="M70 70C120 92 135 122 172 146C218 176 248 182 274 196C326 223 350 226 376 238C424 258 454 262 478 270C522 284 552 286 580 292" fill="none" stroke="#2563eb" stroke-width="6" stroke-linecap="round"/>
-            <path d="M70 82C118 100 138 130 172 151C220 180 248 190 274 203C326 224 350 233 376 242C424 259 452 266 478 274C522 286 552 290 580 296" fill="none" stroke="#0f766e" stroke-width="4" stroke-linecap="round" stroke-dasharray="12 10"/>
-            <path d="M70 118C120 137 140 162 172 181C218 205 246 217 274 229C324 248 350 256 376 264C424 277 452 282 478 287C522 296 552 298 580 302" fill="none" stroke="#c2410c" stroke-width="4" stroke-linecap="round" opacity="0.76"/>
-            <circle cx="580" cy="292" r="6" fill="#2563eb"/>
-            <circle cx="580" cy="296" r="5" fill="#0f766e"/>
-            <circle cx="580" cy="302" r="5" fill="#c2410c"/>
-          </svg>
-          <div class="legend">
-            <span><i style="background:#2563eb"></i>Actual</span>
-            <span><i style="background:#0f766e"></i>xgboost_ultimate</span>
-            <span><i style="background:#c2410c"></i>predictor_baseline</span>
-          </div>
-        </aside>
-      </section>
-
-      <section class="section" id="paths">
-        <div class="section-head">
-          <h2>Two ways to join the loop.</h2>
-          <p>LossCast-Bench is both a place to publish real pretraining curves and a benchmark for predictors that learn from them.</p>
-        </div>
-        <div class="paths">
-          <article class="path-card">
-            <h3>I run pretraining.</h3>
-            <p>Contribute a recipe, loss curve, and optional code snapshot from a real run. The benchmark checks the schema and adds it to the public train/val pool.</p>
-            <div class="instruction-label">Send your agent this instruction:</div>
-            <div class="instruction-box"><code>Read https://raw.githubusercontent.com/dangxingyu/losscast-bench/master/CONTRIBUTE.md and follow the instructions to submit a training run to LossCast-Bench.</code></div>
-            <button class="button secondary copy-button" type="button" data-copy="Read https://raw.githubusercontent.com/dangxingyu/losscast-bench/master/CONTRIBUTE.md and follow the instructions to submit a training run to LossCast-Bench.">Copy instruction</button>
-            <ul class="path-list">
-              <li><span>Package <code>config.json</code> and <code>losses.json</code> for each run.</span></li>
-              <li><span>Validate locally before opening a data PR.</span></li>
-              <li><span>Grow the benchmark while keeping hidden test runs private.</span></li>
-            </ul>
-            <a class="button secondary" href="https://github.com/dangxingyu/losscast-bench/blob/master/CONTRIBUTE.md">Contribute a run</a>
-          </article>
-          <article class="path-card">
-            <h3>I build predictors.</h3>
-            <p>Train on public runs, tune on public validation, and submit a predictor that maps a full training recipe to a full loss trajectory.</p>
-            <div class="instruction-label">Send your agent this instruction:</div>
-            <div class="instruction-box"><code>Read https://raw.githubusercontent.com/dangxingyu/losscast-bench/master/PREDICT.md and follow the instructions to build and evaluate a loss predictor for LossCast-Bench.</code></div>
-            <button class="button secondary copy-button" type="button" data-copy="Read https://raw.githubusercontent.com/dangxingyu/losscast-bench/master/PREDICT.md and follow the instructions to build and evaluate a loss predictor for LossCast-Bench.">Copy instruction</button>
-            <ul class="path-list">
-              <li><span>Load train/val splits with the package API.</span></li>
-              <li><span>Forecast every required eval checkpoint.</span></li>
-              <li><span>Compare locally, then target the hidden d26 leaderboard.</span></li>
-            </ul>
-            <a class="button secondary" href="https://github.com/dangxingyu/losscast-bench/blob/master/PREDICT.md">Build a predictor</a>
-          </article>
-        </div>
-      </section>
-
-      <section class="section" id="dataset">
-        <div class="section-head">
-          <h2>Open train/val data, hidden leaderboard test.</h2>
-          <p>The public repository contains complete train and validation runs. Hidden d26 nanochat runs stay private for leaderboard evaluation.</p>
-        </div>
-        <div class="grid">
-          <article class="card">
-            <h3>Marin</h3>
-            <p>2,549 runs across 130M to 1.2B parameter transformers with diverse optimizer families.</p>
-          </article>
-          <article class="card">
-            <h3>StepLaw</h3>
-            <p>2,537 runs from the published NCPL scale-extrapolation setup.</p>
-          </article>
-          <article class="card">
-            <h3>Nanochat</h3>
-            <p>810 public d8 to d24 runs plus 26 hidden d26 leaderboard runs.</p>
-          </article>
-        </div>
-        <div class="bars" aria-label="Source counts">
-          <div class="bar-row"><span>Marin</span><span class="track"><span class="fill" style="width:43%"></span></span><span>2,549</span></div>
-          <div class="bar-row"><span>StepLaw</span><span class="track"><span class="fill teal" style="width:43%"></span></span><span>2,537</span></div>
-          <div class="bar-row"><span>Nanochat</span><span class="track"><span class="fill red" style="width:14%"></span></span><span>836</span></div>
-        </div>
-      </section>
-
-      <section class="section" id="baselines">
-        <div class="section-head">
-          <h2>Leaderboard snapshot.</h2>
-          <p>Curve-wide validation metrics on the identical 1,109-run NCPL OOD split. NCPL paper rows report final-step only; Final ρ is Marin / StepLaw.</p>
-        </div>
-        <div class="table-wrap">
-          <table class="leaderboard-table">
-            <thead>
-              <tr>
-                <th>Method</th>
-                <th>Huber↓</th>
-                <th>R²↑</th>
-                <th>MAPE↓</th>
-                <th>Curve MAE↓</th>
-                <th>Final MAE↓</th>
-                <th>Final ρ↑</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td data-label="Method"><strong>xgboost_v2</strong></td>
-                <td data-label="Huber"><strong>0.000451</strong></td>
-                <td data-label="R²"><strong>0.96</strong></td>
-                <td data-label="MAPE"><strong>1.56%</strong></td>
-                <td data-label="Curve MAE"><strong>0.0497</strong></td>
-                <td data-label="Final MAE">0.0360</td>
-                <td data-label="Final ρ">0.973</td>
-              </tr>
-              <tr>
-                <td data-label="Method"><strong>xgboost_ultimate</strong></td>
-                <td data-label="Huber">0.000547</td>
-                <td data-label="R²">0.94</td>
-                <td data-label="MAPE">1.64%</td>
-                <td data-label="Curve MAE">0.0591</td>
-                <td data-label="Final MAE"><strong>0.0165</strong></td>
-                <td data-label="Final ρ"><strong>0.993</strong></td>
-              </tr>
-              <tr>
-                <td data-label="Method">pca_xgboost</td>
-                <td data-label="Huber">0.000700</td>
-                <td data-label="R²">0.88</td>
-                <td data-label="MAPE">2.01%</td>
-                <td data-label="Curve MAE">0.0745</td>
-                <td data-label="Final MAE">0.0225</td>
-                <td data-label="Final ρ">0.987</td>
-              </tr>
-              <tr>
-                <td data-label="Method">chinchilla</td>
-                <td data-label="Huber">0.003721</td>
-                <td data-label="R²">0.70</td>
-                <td data-label="MAPE">13.58%</td>
-                <td data-label="Curve MAE">0.3771</td>
-                <td data-label="Final MAE">0.3852</td>
-                <td data-label="Final ρ">0.529</td>
-              </tr>
-              <tr>
-                <td data-label="Method">NCPL Neural Ansatz (ft, 1.7B)</td>
-                <td data-label="Huber" class="not-reported">n/r</td>
-                <td data-label="R²" class="not-reported">n/r</td>
-                <td data-label="MAPE" class="not-reported">n/r</td>
-                <td data-label="Curve MAE" class="not-reported">n/r</td>
-                <td data-label="Final MAE">0.0202</td>
-                <td data-label="Final ρ">0.930 / 0.984</td>
-              </tr>
-              <tr>
-                <td data-label="Method">NCPL Neural Ansatz (scratch, 1.7B)</td>
-                <td data-label="Huber" class="not-reported">n/r</td>
-                <td data-label="R²" class="not-reported">n/r</td>
-                <td data-label="MAPE" class="not-reported">n/r</td>
-                <td data-label="Curve MAE" class="not-reported">n/r</td>
-                <td data-label="Final MAE">0.0218</td>
-                <td data-label="Final ρ">0.932 / 0.988</td>
-              </tr>
-              <tr>
-                <td data-label="Method">NCPL Neural Ansatz (scratch, 135M)</td>
-                <td data-label="Huber" class="not-reported">n/r</td>
-                <td data-label="R²" class="not-reported">n/r</td>
-                <td data-label="MAPE" class="not-reported">n/r</td>
-                <td data-label="Curve MAE" class="not-reported">n/r</td>
-                <td data-label="Final MAE">0.0224</td>
-                <td data-label="Final ρ">0.942 / 0.991</td>
-              </tr>
-              <tr>
-                <td data-label="Method">NCPL XGBoost</td>
-                <td data-label="Huber" class="not-reported">n/r</td>
-                <td data-label="R²" class="not-reported">n/r</td>
-                <td data-label="MAPE" class="not-reported">n/r</td>
-                <td data-label="Curve MAE" class="not-reported">n/r</td>
-                <td data-label="Final MAE">0.0276</td>
-                <td data-label="Final ρ">0.923 / 0.986</td>
-              </tr>
-              <tr>
-                <td data-label="Method">NCPL Chinchilla (refit)</td>
-                <td data-label="Huber" class="not-reported">n/r</td>
-                <td data-label="R²" class="not-reported">n/r</td>
-                <td data-label="MAPE" class="not-reported">n/r</td>
-                <td data-label="Curve MAE" class="not-reported">n/r</td>
-                <td data-label="Final MAE">0.0365</td>
-                <td data-label="Final ρ">0.767 / 0.914</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="section" id="demo">
-        <div class="section-head">
-          <h2>One-minute local demo.</h2>
-          <p>Install the package, generate Chinchilla predictions on public validation, and score the complete prediction grid.</p>
-        </div>
-        <div class="code">
-          <pre><code>git clone https://github.com/dangxingyu/losscast-bench.git
-cd losscast-bench
-pip install -e .
-
-python -c "
-from losscast_bench.data import load_split
-from losscast_bench.baselines.chinchilla import predict_batch
-from losscast_bench.schema import save_predictions
-
-configs, _ = load_split('val')
-preds = predict_batch(configs)
-save_predictions(preds, 'chinchilla_predictions.json')
-"
-
-losscast-eval --split val -p chinchilla_predictions.json</code></pre>
-          <pre><code>Runs evaluated:    1329
-Total data points: 70518
-
-Huber Loss:        0.003732
-R2:                0.7386
-Curve MAPE:        0.1360
-
-Validation:        PASSED</code></pre>
-        </div>
-      </section>
-    </main>
-
-    <footer class="footer">
-      LossCast-Bench is MIT licensed. Public data is in GitHub; hidden test runs remain private for leaderboard scoring.
-    </footer>
-  </div>
-  <script>
-    document.querySelectorAll("[data-copy]").forEach((button) => {
-      button.addEventListener("click", async () => {
-        const original = button.textContent;
-        const text = button.getAttribute("data-copy");
-
-        try {
-          await navigator.clipboard.writeText(text);
-          button.textContent = "Copied";
-        } catch {
-          button.textContent = "Select the text above";
-        }
-
-        window.setTimeout(() => {
-          button.textContent = original;
-        }, 1600);
-      });
-    });
-  </script>
+<table><thead><tr><th>Part</th><th>Family</th><th class="n">Public runs done</th><th class="n">Public configs planned</th><th class="n">Hidden runs done</th><th class="n">Hidden configs with 2 seeds</th><th class="n">Hidden configs planned</th></tr></thead><tbody><tr><td>A</td><td>Marin-matched (TPU)</td><td class="n">0</td><td class="n">&ndash;</td><td class="n">0</td><td class="n">0</td><td class="n">48</td></tr><tr><td>A</td><td>StepLaw-matched (GPU)</td><td class="n">14</td><td class="n">30</td><td class="n">2</td><td class="n">0</td><td class="n">3</td></tr><tr><td>B</td><td>new schedules (GPU)</td><td class="n">0</td><td class="n">&ndash;</td><td class="n">0</td><td class="n">0</td><td class="n">16</td></tr><tr><td>B</td><td>new optimizers (GPU)</td><td class="n">0</td><td class="n">18</td><td class="n">0</td><td class="n">0</td><td class="n">8</td></tr></tbody></table>
+</section>
+<section class="col">
+<h2><span class="en">Leaderboard</span><span class="zh">排行榜</span></h2>
+<p class="en ">There is no test leaderboard yet: the test is frozen once each family has enough hidden configs with two seeds (about 32 per family resolves paired differences of 0.01 nats, from the spread of per-run differences on validation). Status now: 2 hidden runs finished, 0 hidden configs with both seeds. Validation results are above and are labeled as such.</p><p class="zh ">目前还没有测试排行榜：当每个族都有足够多的、带两个种子的隐藏配置时才冻结测试集（根据验证集上逐运行差值的离散程度，每族约 32 个配置可以分辨 0.01 nats 的配对差异）。当前状态：完成 2 个隐藏运行，0 个隐藏配置有两个种子。验证集结果见上文，并已标明。</p>
+</section>
+<section class="col">
+<h2><span class="en">Limits and corrections</span><span class="zh">局限与更正</span></h2>
+<p class="en "><b>The v0 comparison with NCPL was not clean.</b> v0 reported that a blend (<code>xgboost_ultimate</code>) beat NCPL's final-loss MAE on both Marin and StepLaw. The blend weights and per-source routing were chosen on the validation split on which the result was reported. Those numbers are kept only with the label val-selected.</p><p class="zh "><b>v0 与 NCPL 的比较并不干净。</b>v0 曾报告一个融合模型（<code>xgboost_ultimate</code>）在 Marin 和 StepLaw 上的最终损失 MAE 都优于 NCPL。但融合权重和按来源的路由是在报告结果的同一个验证划分上选出的。这些数字只以“val-selected”的标签保留。</p>
+<p class="en "><b>The v0 Marin inputs were wrong.</b> The v0 conversion read SOAP's preconditioner block size as the sequence length and used 2048 instead of 4096 for the other runs, so token counts were 2 to 32 times too small; it also recorded the GPT-NeoX tokenizer with a 32,000 vocabulary and an FFN width of 8/3 of the model width, where the logged parameter counts show the Llama-3 tokenizer (128,256 tokens), untied embeddings and an FFN width of 4 times the model width. All 2,549 Marin configs are corrected; every v1 number on this page uses the corrected data.</p><p class="zh "><b>v0 的 Marin 输入有错。</b>v0 的转换把 SOAP 的预条件块大小当成了序列长度，其他运行用了 2048 而不是 4096，因此 token 数小了 2 到 32 倍；它还记录了 GPT-NeoX 分词器、32,000 的词表和 8/3 倍模型宽度的 FFN，而日志中的参数量表明是 Llama-3 分词器（128,256）、不共享的输入输出嵌入和 4 倍宽度的 FFN。2,549 个 Marin 配置都已修正；本页所有 v1 数字都基于修正后的数据。</p>
+<p class="en "><b>Some validation runs are easy for reasons unrelated to prediction.</b> Many StepLaw validation runs have training runs with the same learning rate, batch size, step grid and data order that differ only in depth, and their curves share the same data-order bumps, so copying a neighbour already scores well. Among the Marin validation runs, 224 pairs have identical recorded configs but different curves (re-runs, or settings the logs do not record); on them no predictor that reads only the config can beat a curve MAE of 0.0153 or a final-loss MAE of 0.0063.</p><p class="zh "><b>部分验证运行容易，原因与预测能力无关。</b>许多 StepLaw 验证运行在训练集中有学习率、批大小、步数网格和数据顺序都相同、只差深度的近邻，它们的曲线带有同样的数据顺序造成的起伏，所以直接照抄近邻就能得到不错的分数。Marin 验证运行中有 224 对记录配置完全相同但曲线不同（重跑，或日志未记录的设置不同）；在这些运行上，只读配置的预测器的曲线 MAE 不可能低于 0.0153，最终损失 MAE 不可能低于 0.0063。</p>
+<p class="en "><b>Public curves may be in an LLM's pretraining data.</b> Marin, StepLaw and NCPL data are public, so LLM-track numbers on validation can include recall. This is one reason claims are made on the hidden test only.</p><p class="zh "><b>公开曲线可能出现在 LLM 的预训练数据里。</b>Marin、StepLaw 和 NCPL 数据都是公开的，因此 LLM 赛道在验证集上的数字可能包含记忆。这也是只在隐藏测试集上下结论的原因之一。</p>
+</section>
+<section class="col">
+<h2><span class="en">Taking part</span><span class="zh">参与方式</span></h2>
+<p class="en ">To build a predictor, follow <a href="https://github.com/dangxingyu/losscast-bench/blob/master/PREDICT.md">PREDICT.md</a>. To contribute runs, follow <a href="https://github.com/dangxingyu/losscast-bench/blob/master/CONTRIBUTE.md">CONTRIBUTE.md</a>; runs with two seeds, a fixed eval set and the code that ran help most.</p><p class="zh ">想构建预测器，请看 <a href="https://github.com/dangxingyu/losscast-bench/blob/master/PREDICT.md">PREDICT.md</a>。想贡献运行，请看 <a href="https://github.com/dangxingyu/losscast-bench/blob/master/CONTRIBUTE.md">CONTRIBUTE.md</a>；带两个种子、固定验证集和实际运行代码的运行最有用。</p>
+<pre>git clone https://github.com/dangxingyu/losscast-bench.git
+cd losscast-bench && pip install -e .
+losscast-score -p predictions.json --split val</pre>
+<h2><span class="en">References</span><span class="zh">参考文献</span></h2><ol class="refs"><li>Zhang, Wen, Ma. Configuration-to-Performance Scaling Law with Neural Ansatz (NCPL). <a href="https://arxiv.org/abs/2602.10300">arXiv 2602.10300</a>, 2026. Code: <a href="https://github.com/zhqwqwq/Configuration-to-Performance-Scaling-Law">github.com/zhqwqwq/Configuration-to-Performance-Scaling-Law</a>.</li><li>Marin optimizer-scaling sweeps. <a href="https://github.com/marin-community/marin">github.com/marin-community/marin</a>.</li><li>StepLaw: Predictable Scale hyper-parameter sweeps. <a href="https://github.com/step-law/steplaw">github.com/step-law/steplaw</a>.</li><li>Hoffmann et al. Training Compute-Optimal Large Language Models (Chinchilla). 2022.</li><li>Karpathy. nanochat and autoresearch. <a href="https://github.com/karpathy/nanochat">github.com/karpathy/nanochat</a>.</li></ol>
+<footer><span class="en">Generated by docs/pagegen/build_page.py.</span><span class="zh">由 docs/pagegen/build_page.py 生成。</span></footer>
+</section>
+<script>
+(function(){var k='losscast-lang';var l=localStorage.getItem(k)||'en';document.documentElement.setAttribute('data-lang',l);
+var b=document.getElementById('langbtn');function lab(){b.textContent=document.documentElement.getAttribute('data-lang')==='en'?'中文':'English';}
+lab();b.addEventListener('click',function(){var n=document.documentElement.getAttribute('data-lang')==='en'?'zh':'en';
+document.documentElement.setAttribute('data-lang',n);localStorage.setItem(k,n);lab();});})();
+</script>
 </body>
 </html>

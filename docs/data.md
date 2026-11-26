@@ -215,6 +215,50 @@ Validation rules:
 | `dp_size` | int | Data parallelism degree |
 | `tp_size` | int | Tensor parallelism degree |
 
+### Fields added in v1 (data-fleet runs; optional for contributions)
+
+| Field | Where | Description |
+|---|---|---|
+| `family` | top level | the pipeline the run belongs to (code + data + tokenizer + eval set), e.g. `gpu-steplaw` |
+| `config_id` | top level | sha1 (first 12 hex) of the canonical config without `run_id` and `seed`; seeds of one config share it |
+| `seed` | top level | seed for init and data order; never given to predictors on the hidden test |
+| `eval_every_tokens` | top level | eval interval in tokens (fleet runs eval at fixed token intervals, step 0 and the final step included) |
+| `n_params`, `n_params_nonembed` | top level | total and non-embedding parameter counts |
+| `code_repo`, `code_commit` | top level | the code that ran |
+| `optimizer.<name>` | optimizer | optimizer-specific hyper-parameters (e.g. Muon `adam_lr`, Kron `preconditioner_lr`, SOAP `block_size`) are stored as extra keys and loaded into `OptimizerConfig.extra` |
+
+Fleet run directories also carry `evals.json` (tokens seen per step, every eval set, smoothed training loss) and
+`meta.json` (family, seed, split, code commit, hardware, accelerator-hours, resume steps). The full standard is
+[spec/DATA_FLEET.md](../spec/DATA_FLEET.md).
+
+### Which steps are scored
+
+The scored checkpoints of a run are the keys of its `losses.json` (on the hidden test, the `eval_steps` given in
+each request). A prediction file must contain every one of them. Some v0 runs (nanochat) have no
+`eval_interval`, so `config.eval_steps` is not a reliable list for them; use the keys of `losses.json`.
+
+### Known data issues
+
+- v0 Marin configs had wrong `seq_len`, `batch_tokens` and `tokens_total` (SOAP's preconditioner block size was
+  read as the sequence length; other runs got 2048 instead of 4096). Fixed in v1; `tokens_total` now matches NCPL's recorded data size
+  (ratio 1.000 median, at most 1.017).
+- v0 Marin configs also had the wrong tokenizer and model fields: GPT-NeoX / vocab 32,000 / FFN 8/3 d. The
+  logged parameter counts show Llama-3 (vocab 128,256), FFN 4d and untied embeddings. Fixed in v1
+  (`losscast-dev/convert/fix_marin_arch.py`); `n_params_total` now equals W&B's parameter count.
+- The StepLaw labels `dataset: openwebtext`, `tokenizer: gpt2`, `seq_len: 1024`, GELU / LayerNorm / no RoPE were
+  filled in by the v0 converter without a source; StepLaw used its own corpus. Treat them as unverified. NCPL's own
+  records disagree with two of them: NCPL's StepLaw "data size" is exactly twice our `tokens_total` (it assumes
+  sequence length 2048, our configs say 1024), and NCPL's model size counts a gated FFN (3 matrices; our configs say
+  GELU with 2). This is not fixed in v1 because neither convention is confirmed by a StepLaw source. The
+  StepLaw `losses.json` values are NCPL's `smoothed_loss` series (checked in v1: max difference 2.5e-7); the
+  smoothed series still contains spikes.
+- Many StepLaw val runs have training-split neighbours with the same learning rate, batch size, step grid and
+  data order that differ only in depth (e.g. 10 vs 13 layers). Their smoothed curves share the same data-order
+  bumps, so copying a neighbour's curve already scores well on StepLaw val.
+- 152 groups of Marin runs (530 runs) have identical recorded configs. Some are re-runs, some differ in
+  hyper-parameters that the NCPL logs do not record. Within these groups the final losses differ by a median
+  of 0.003 nats (half the pairwise difference).
+
 ## Code Format
 
 The code layer provides the exact model definition and weight initialization as runnable Python. This captures details the JSON can't express — per-layer init scaling, custom attention patterns, non-standard components, etc.
