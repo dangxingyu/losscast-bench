@@ -18,6 +18,7 @@ lightgbm = ["lightgbm>=4.0"]
 
 [project.scripts]
 losscast-eval = "scripts.eval_cli:main"
+losscast-score = "scripts.score_v1:main"
 
 [tool.setuptools.packages.find]
 include = ["losscast_bench*", "scripts*"]

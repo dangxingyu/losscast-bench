@@ -120,14 +120,20 @@ class RunConfig:
     # Source code provenance
     code_repo: Optional[str] = None   # e.g. "karpathy/autoresearch"
     code_commit: Optional[str] = None  # git commit hash, e.g. "a3f7b2c"
+    # Explicit eval-step grid. Set from "eval_steps" in config.json or a hidden-test request, and by
+    # load_split()/load_run() from the keys of losses.json. When set, it is the grid a predictor must cover.
+    eval_step_list: Optional[list[int]] = None
 
     @property
     def eval_steps(self) -> list[int]:
-        """Compute the list of eval steps from eval_interval and total_steps.
+        """The eval steps a prediction must cover.
 
-        Includes step 0 (initial eval) and the final step even if it doesn't
-        align with eval_interval — real training runs typically log both.
+        If an explicit grid is known (``eval_step_list``: from the request, from config.json, or from the logged
+        losses when loaded with load_split), that grid is returned. Otherwise the grid is computed from
+        eval_interval and total_steps, including step 0 and the final step.
         """
+        if self.eval_step_list:
+            return sorted(int(s) for s in self.eval_step_list)
         total = self.schedule.total_steps
         steps = [0] + list(range(self.eval_interval, total + 1, self.eval_interval))
         # Add final step if not already included
@@ -136,7 +142,11 @@ class RunConfig:
         return steps
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        steps = d.pop("eval_step_list", None)
+        if steps:
+            d["eval_steps"] = steps
+        return d
 
     def to_json(self, indent: int = 2) -> str:
         return json.dumps(self.to_dict(), indent=indent)
@@ -172,6 +182,7 @@ class RunConfig:
             tp_size=d.get("tp_size", 1),
             code_repo=d.get("code_repo"),
             code_commit=d.get("code_commit"),
+            eval_step_list=[int(x) for x in d["eval_steps"]] if d.get("eval_steps") else None,
         )
 
     @classmethod

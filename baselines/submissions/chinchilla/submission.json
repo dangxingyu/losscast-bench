@@ -1,0 +1,3 @@
+{"name": "chinchilla", "authors": ["losscast-bench"], "track": "model",
+ "fit_data": "none (published Hoffmann et al. coefficients)", "val_used_for_selection": false,
+ "requirements": "losscast_bench (provided by the server)"}

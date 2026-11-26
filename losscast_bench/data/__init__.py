@@ -88,6 +88,9 @@ def load_run(run_dir: Path) -> tuple[RunConfig, Optional[RunGroundTruth]]:
             run_id=config.run_id,
             losses={int(k): v for k, v in losses_data.items()},
         )
+        if not config.eval_step_list:
+            # the logged grid is the grid a prediction must cover (v0 configs do not always state it)
+            config.eval_step_list = sorted(gt.losses)
 
     return config, gt
 

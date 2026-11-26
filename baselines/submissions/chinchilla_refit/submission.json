@@ -1,0 +1,3 @@
+{"name": "chinchilla_refit", "authors": ["losscast-bench"], "track": "model",
+ "fit_data": "train + val incl. the first 12 public data-fleet runs (repo b870532c; coefficients.json via scripts/fit_final_baselines.py fit)",
+ "val_used_for_selection": false, "requirements": "losscast_bench (provided by the server)"}

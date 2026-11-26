@@ -1,7 +1,7 @@
 """
 xgboost_ultimate — per-source hybrid of CatBoost and per-source PCA-XGBoost.
 
-Built from an aggressive ablation (``scripts/_ablate.py``) that tested LightGBM,
+Built from an aggressive ablation on val (``losscast-dev/v0-val-tuning/_ablate.py``; v0, val-selected) that tested LightGBM,
 CatBoost, target encoding, residual modelling, stacked blending, and per-source
 PCA. Three sources are handled:
 
