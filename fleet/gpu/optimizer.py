@@ -183,9 +183,7 @@ class CustomOptimizer(torch.optim.Optimizer):
         gr = grad.float()
         prev = st.get("g_prev")
         c = gr if prev is None else gr + gamma * g["beta1"] / (1 - g["beta1"]) * (gr - prev)
-        n = c.norm()
-        if n > 1.0:
-            c = c / n
+        c = c / c.norm().clamp(min=1.0)  # = c / n if n > 1 else c (exact), without a host sync
         st["g_prev"] = gr.clone()
         _, m, bc1, denom = self._adam_moments(c, g, st)
         self._decay(p, g)
