@@ -231,8 +231,13 @@ def main():
             if why:
                 problems[name]["runs"][rid] = why
                 continue
-            cs = score_config({s: preds[rid][s] for s in targets[rid].steps}, targets[rid])
-            runs[name][rid] = {"e": cs.e, "eF": cs.eF, "e_all": cs.e_all, "pF": cs.pF, "yF": cs.yF}
+            t = targets[rid]
+            cs = score_config({s: preds[rid][s] for s in t.steps}, t)
+            tail = t.tail_steps
+            d = np.array([preds[rid][s] - t.seeds[0][s] for s in tail])
+            # level = mean signed error over the scored tail; shape = mean |error - level|
+            runs[name][rid] = {"e": cs.e, "eF": cs.eF, "e_all": cs.e_all, "pF": cs.pF, "yF": cs.yF,
+                               "bias": float(d.mean()), "shape": float(np.mean(np.abs(d - d.mean())))}
 
     # groups: all / source / source|size / source|stratum
     groups = {"all": ids}
@@ -270,8 +275,13 @@ def main():
                 continue
             e = np.array([rr[r]["e"] for r in cov])
             eF = np.array([rr[r]["eF"] for r in cov])
-            row = {"n": len(cov), "n_group": len(gids), "cmae": float(e.mean()), "fmae": float(eF.mean())}
+            row = {"n": len(cov), "n_group": len(gids), "cmae": float(e.mean()), "fmae": float(eF.mean()),
+                   "abs_level": float(np.mean([abs(rr[r]["bias"]) for r in cov])),
+                   "shape": float(np.mean([rr[r]["shape"] for r in cov])),
+                   "mean_signed_level": float(np.mean([rr[r]["bias"] for r in cov]))}
             if g in ("all", "ncpl"):
+                if {meta[r]["source"] for r in cov} != {meta[r]["source"] for r in gids}:
+                    continue  # a macro over sources needs every source (NCPL cannot express nanochat)
                 by = defaultdict(list)
                 byF = defaultdict(list)
                 for r in cov:
@@ -303,6 +313,8 @@ def main():
             res = {"n": len(cov)}
             for mkey in ("e", "eF"):
                 if g in ("all", "ncpl"):
+                    if {meta[r]["source"] for r in cov} != {meta[r]["source"] for r in gids}:
+                        break
                     by = defaultdict(list)
                     for r in cov:
                         by[meta[r]["source"]].append(runs[A][r][mkey] - runs[B][r][mkey])
@@ -312,6 +324,8 @@ def main():
                     x = np.array([runs[A][r][mkey] - runs[B][r][mkey] for r in cov])
                     d, ci = float(x.mean()), boot_mean(x, rng)
                 res["cmae" if mkey == "e" else "fmae"] = {"diff": d, "ci95": ci, "verdict": verdict(ci)}
+            if "cmae" not in res:
+                continue
             win = np.mean([runs[A][r]["e"] < runs[B][r]["e"] for r in cov])
             res["frac_runs_A_better_cmae"] = float(win)
             paired[spec][g] = res
@@ -347,11 +361,13 @@ def render(o: dict) -> str:
         if fl and fl.get("ambiguity_cmae") is not None:
             fl_s += f"; config-ambiguity floor CMAE {_f(fl['ambiguity_cmae'])} ({fl['ambiguity_n']} pairs)"
         L += [f"### {g} (n = {o['groups'][g]}; {fl_s})", "",
-              "| predictor | n | Curve MAE [95% CI] | Final MAE [95% CI] | final rho | CMAE - floor |", "|---|---|---|---|---|---|"]
+              "| predictor | n | Curve MAE [95% CI] | Final MAE [95% CI] | final rho | CMAE - floor | |level| / shape / signed level |",
+              "|---|---|---|---|---|---|---|"]
         for n, r in sorted(rows, key=lambda x: x[1]["cmae"]):
             ex = _f(r["cmae"] - fl["floor_cmae"]) if fl else "n/a"
             L.append(f"| {n} | {r['n']}/{r['n_group']} | {_f(r['cmae'])} [{_f(r['cmae_ci'][0])}, {_f(r['cmae_ci'][1])}] | "
-                     f"{_f(r['fmae'])} [{_f(r['fmae_ci'][0])}, {_f(r['fmae_ci'][1])}] | {_f(r.get('frho'), 2)} | {ex} |")
+                     f"{_f(r['fmae'])} [{_f(r['fmae_ci'][0])}, {_f(r['fmae_ci'][1])}] | {_f(r.get('frho'), 2)} | {ex} | "
+                     f"{_f(r['abs_level'])} / {_f(r['shape'])} / {r['mean_signed_level']:+.4f} |")
         L.append("")
     if o["paired"]:
         L += ["### Paired differences A - B (negative = A better)", "",
