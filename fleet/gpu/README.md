@@ -7,7 +7,7 @@ validation), evals at step 0, every `eval_every_tokens` and the final step.
 
 | File | Role |
 |---|---|
-| `setup_pod.sh` | idempotent: venv `/root/venv` with CUDA torch (aarch64 cu128), numpy, tokenizers, pyarrow |
+| `setup_pod.sh` | idempotent: venv `/root/venv` with CUDA torch (cu128; aarch64 or x86_64), numpy, tokenizers, pyarrow |
 | `prep_data.py` | idempotent: tokenises the fixed train stream and the two eval sets into `/root/cache/tok` (+ manifest with sha256) |
 | `model.py` | the model that ran (Llama-style or StepLaw-style via config fields), exact init |
 | `optimizer.py` | AdamW / NAdamW / Cautious / Lion / MARS / Muon and the LR schedules (cosine, linear, WSD, constant) |
@@ -54,3 +54,20 @@ Each block runs `run_queue.py <queues...> --k K --minutes 60`: finished runs com
 unfinished ones are checkpointed in `/root/ckpt` and resumed by any later block (claims prevent double runs).
 Determinism: the data order is a function of (seed, step); GPU kernels are not bit-deterministic, so a resumed
 run differs from an uninterrupted one by ~1e-3 nats at the end (smoke test), below the seed spread (~5e-3).
+
+## Many pods (v1 fleet operator)
+
+| File | Role |
+|---|---|
+| `pod_init.py` | start of every job, idempotent and cheap to repeat after a pod replacement: venv (`setup_pod.sh`, arch-independent cu128 wheel) under a pod lock, then waits for the token-pool stage the block needs (`legacy` = the 27-file first-generation pool, `pool` = the fixed 2^33-token pool); exactly one `prep_data.py` per pod runs in the background and a killed one is resumed |
+| `prep_data.py` | appends DCLM files in sorted order; `manifest.json` = first-generation pool (3,092,846,008 tokens, a prefix of the stream), `manifest_pool.json` = cumulative counts, complete at 2^33 tokens |
+| `legacy/` | byte-identical `model.py` / `optimizer.py` / `train.py` of the first-generation families (gpu-steplaw, B-SCHED-gpu, B-OPT-gpu); `run_queue.py` runs those families with it, so their code hash is unchanged |
+| `train.py` | as before, plus `data.train_pool_tokens` (data order = permutation of the windows of exactly that many tokens) and the real device name in `meta.hardware` |
+| `run_queue.py` | works a block (`BLOCK.json.gz`: specs + time estimates) K-wide; starts a spec only if its estimate fits the time left; returns finished runs as `runs/<run_id>.json.gz` (stays under the 2 MB exec output cap) |
+| `design_sobol.py` | `gpu-sobol`: public 11-D scrambled-Sobol design (size, aspect, lr, wd, batch, warmup, schedule, optimizer, tokens, cooldown, final lr); 25% of configs with 2 seeds |
+| `design_ext.py` | more configs for the first-generation families (same recipe and code; hidden parts need the private seed) |
+| `dispatch.py` | login side: tops every pod up to cards + cards/2 outstanding blocks (specs inline in the job command, gzip+base64), routes hidden blocks to GB200 at a fixed share of card time, collects returned runs (checks, public/hidden routing, code files of the recorded commit), recalibrates the time model on returned runs, re-queues unfinished specs (checkpointed ones keep pod affinity) |
+| `fleet_report.py` | `publish`: checked public runs -> `data/train/` + commit (never pushes); `status`: operator status counts (hidden: counts only) |
+
+Paths for `dispatch.py` / `fleet_report.py` come from `LOSSCAST_PODS`, `LOSSCAST_QUEUES`, `LOSSCAST_PUBLIC_DIR`,
+`LOSSCAST_PRIVATE_DIR`, `LOSSCAST_REPO`, `LOSSCAST_STATE` (and optionally `LOSSCAST_EXTRA_DONE`, `LOSSCAST_HIDDEN_FRAC`).

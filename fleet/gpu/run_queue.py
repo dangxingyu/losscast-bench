@@ -73,6 +73,8 @@ def main():
     ap.add_argument("--out_copy", default=os.environ.get("MK_EXEC_OUT", "/tmp/out"))
     ap.add_argument("--min_start_minutes", type=float, default=3.0)
     ap.add_argument("--done", default=None, help="run ids already collected on the login side (skipped)")
+    ap.add_argument("--stale_after", type=float, default=0,
+                    help="unix time; a block that starts later does nothing (its specs were given to other pods)")
     a = ap.parse_args()
     t0 = time.time()
     deadline = t0 + a.minutes * 60
@@ -93,6 +95,11 @@ def main():
         status.write(json.dumps(dict(kw, t=round(time.time() - t0, 1))) + "\n")
         status.flush()
 
+    if a.stale_after and time.time() > a.stale_after:
+        for s in specs:
+            st(run_id=s["run_id"], status="stale")
+        print(f"block is stale (started {(time.time() - a.stale_after) / 60:.0f} min after its limit); nothing run")
+        return
     done_remote = set(open(a.done).read().split()) if a.done and os.path.exists(a.done) else set()
     pending = []
     for s in specs:
