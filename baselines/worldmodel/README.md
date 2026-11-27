@@ -1,8 +1,21 @@
 # engine: LLM loss world model (LossCast-Bench v1)
 
 Fine-tunes an open LLM (Qwen3) into a predictor of the eval loss at every checkpoint of a pretraining run, from the
-run's recipe (config.json as text, optionally model.py / optimizer.py). Results and their provenance:
-`../notes/REPORT.md`, `../notes/JOURNAL.md`, `../notes/results/`.
+run's recipe (config.json as text, optionally model.py / optimizer.py). Full report, journal (pre-registered
+predictions and outcomes) and result files: `shared/results/worldmodel/` of the v1 run (workspace `notes/`).
+
+## Results (val, public tuning split; Curve MAE, 95% CI; every choice made on an internal dev split of train)
+
+| predictor | Marin (415) | StepLaw (694) | nanochat (220) |
+|---|---|---|---|
+| NCPL-intermediate (released, run by us) | 0.0235 [0.0221, 0.0250] | 0.0347 [0.0309, 0.0397] | n/a |
+| `xgboost_ultimate_kfold` (train-only) | 0.0272 | 0.0319 | 0.2185 |
+| NCPL's recipe trained by us (2 + 24 epochs; NCPL: 10 + 400) | 0.0319 [0.0297, 0.0342] | 0.0409 [0.0373, 0.0449] | n/a |
+| **this model**: Qwen3-1.7B, all sources, JSON text, head C, refit on train | **0.0278 [0.0262, 0.0295]** | **0.0394 [0.0351, 0.0442]** | 0.653 |
+
+Paired vs NCPL-intermediate: Curve MAE NCPL better (+0.0043 / +0.0047); Marin final-loss MAE this model better
+(-0.0024 [-0.0038, -0.0012]). Qwen3-8B gave no gain over 1.7B at equal data; Qwen3-30B-A3B (LoRA) was not affordable
+on one GPU; code inputs were inconclusive (see the report).
 
 ## Layout
 - `setup_pod.sh`: idempotent GPU-pod setup (venv /root/venv; torch cu128 aarch64; transformers 4.57; NCPL code at
