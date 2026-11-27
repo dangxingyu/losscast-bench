@@ -46,9 +46,14 @@ def code_version():
 
 
 class Stream:
-    def __init__(self, seq_len, seed, train_tokens_cap=None):
-        man = json.load(open(os.path.join(TOK, "manifest.json")))
-        n = man["dclm_train"]["tokens"]
+    def __init__(self, seq_len, seed, train_pool_tokens=None):
+        if train_pool_tokens:  # fixed pool: the first train_pool_tokens tokens of the stream (prep_data.py)
+            man = json.load(open(os.path.join(TOK, "manifest_pool.json")))
+            assert man["tokens"] >= int(train_pool_tokens), ("token pool too small", man["tokens"], train_pool_tokens)
+            n = int(train_pool_tokens)
+        else:  # first-generation families: the 27-file pool recorded in manifest.json
+            man = json.load(open(os.path.join(TOK, "manifest.json")))
+            n = man["dclm_train"]["tokens"]
         self.data = np.memmap(os.path.join(TOK, "dclm_train.u16"), dtype=np.uint16, mode="r", shape=(n,))
         self.L = seq_len + 1
         self.nwin = n // self.L
@@ -130,7 +135,7 @@ def main():
 
     eval_loss_fn = _eval_loss if args.no_compile else torch.compile(lambda x, y: loss_fn(x, y, reduction="sum"))
 
-    stream = Stream(S, seed)
+    stream = Stream(S, seed, dcfg.get("train_pool_tokens"))
     ev_mb = max(1, min(32, 2 ** 16 // S))
     ev_tok = int(dcfg.get("eval_tokens", 2 ** 21))
     evals = {"dclm_heldout": load_eval("dclm_heldout", S, ev_mb, ev_tok),
@@ -224,7 +229,7 @@ def main():
     # ---- write the DATA_FLEET run directory ----------------------------------------------
     log["gpu_seconds"] += time.time() - seg_start_box[0]
     os.makedirs(out_dir, exist_ok=True)
-    meta_keys = ("micro_batch", "split_hint", "pack")
+    meta_keys = ("micro_batch", "split_hint", "pack", "est_min")
     conf = {k: v for k, v in cfg.items() if k not in meta_keys}
     conf["n_params"] = n_params
     conf["n_params_nonembed"] = n_nonemb
@@ -242,7 +247,8 @@ def main():
     pack = int(cfg.get("pack", 1))
     meta = {"family": cfg.get("family"), "config_id": cfg.get("config_id"), "seed": seed,
             "split": cfg.get("split_hint"), "code_repo": cfg.get("code_repo"), "code_commit": cfg.get("code_commit"),
-            "code_kind": "ran", "code_sha256_16": code_version(), "hardware": "1x NVIDIA GB200 (CoreWeave)",
+            "code_kind": "ran", "code_sha256_16": code_version(),
+            "hardware": f"1x {torch.cuda.get_device_name(0)} (CoreWeave)",
             "runs_packed_per_gpu": pack, "wall_seconds": round(log["gpu_seconds"], 1),
             "accelerator_hours_share": round(log["gpu_seconds"] / 3600 / pack, 4),
             "resumes": log.get("resumes", []), "diverged": diverged, "micro_batch_size": mb,

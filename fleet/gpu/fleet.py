@@ -50,8 +50,8 @@ def make_spec(family, shape, opt="adamw", lr=3e-3, wd=0.1, beta1=0.9, beta2=0.95
               grad_clip=1.0, batch_tokens=2 ** 18, seq_len=2048, tokens=2 ** 29, sched="cosine",
               warmup_steps=None, warmup_frac=0.1, final_lr_ratio=0.0, cooldown_frac=0.2, seed=0,
               extra_opt=None, arch=None, short="", split="public", micro_tokens=2 ** 16,
-              eval_every_tokens=2 ** 24, size_label=None):
-    L, d, h, ff = SHAPES[shape]
+              eval_every_tokens=2 ** 24, size_label=None, dims=None, train_pool_tokens=None):
+    L, d, h, ff = dims if dims is not None else SHAPES[shape]
     model = {"arch": "transformer", "n_layers": L, "d_model": d, "n_heads": h, "n_kv_heads": h,
              "head_dim": d // h, "d_ff": ff, "vocab_size": VOCAB, "activation": "swiglu",
              "norm_type": "rmsnorm", "rope": True, "rope_theta": 10000.0, "tied_embeddings": False,
@@ -68,6 +68,10 @@ def make_spec(family, shape, opt="adamw", lr=3e-3, wd=0.1, beta1=0.9, beta2=0.95
     optd = {"name": opt, "lr": lr, "weight_decay": wd, "beta1": beta1, "beta2": beta2, "eps": eps,
             "grad_clip": grad_clip, "mup": False, "extra": dict(extra_opt or {})}
     bsz = batch_tokens // seq_len
+    if train_pool_tokens:
+        spec_pool = {"train_pool_tokens": int(train_pool_tokens)}
+    else:
+        spec_pool = {}
     spec = {
         "run_id": None, "family": family, "seed": seed,
         "model": model, "optimizer": optd,
@@ -80,6 +84,10 @@ def make_spec(family, shape, opt="adamw", lr=3e-3, wd=0.1, beta1=0.9, beta2=0.95
         "schedule": sch, "eval_interval": ev, "eval_every_tokens": eval_every_tokens,
         "code_repo": "github.com/dangxingyu/losscast-bench (fleet/gpu)",
     }
+    spec["data"].update(spec_pool)
+    if spec_pool:  # the pool changes the data order: say so in the recorded data_order
+        spec["data"]["data_order"] = spec["data"]["data_order"].replace(
+            "DCLM token stream", f"first {int(train_pool_tokens)} tokens of the DCLM token stream")
     cid = config_id(spec)
     size = size_label or shape
     short = short or f"{opt}_lr{fmt(lr)}_bs{bsz}"

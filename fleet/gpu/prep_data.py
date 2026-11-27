@@ -9,6 +9,13 @@ appended after every document.
   /root/cache/tok/c4en_val.u16      C4-en validation (allenai/c4 en/c4-validation.00000-of-00008),
                                     first --eval_tokens tokens, documents in file order
 A manifest (file list, token counts, sha256 of the eval arrays) is written next to them.
+
+Two stages, both prefixes of the same stream (files appended in sorted order, never reordered):
+  manifest.json       dclm_train = the first 27 files = 3,092,846,008 tokens (the pool of the first-generation
+                      families gpu-steplaw / B-SCHED-gpu / B-OPT-gpu; written as soon as those files are in)
+  manifest_pool.json  every appended file with cumulative counts; "complete" once >= --train_tokens
+                      (default 2^33); families with data.train_pool_tokens use exactly that many tokens.
+Downloads of the next files are prefetched while the current one is tokenised.
 """
 import argparse
 import gzip
@@ -18,11 +25,13 @@ import json
 import os
 import sys
 from multiprocessing import Pool
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
 OUT = "/root/cache/tok"
 DCLM = "mlfoundations/dclm-baseline-1.0-parquet"
+LEGACY_FILES, LEGACY_TOKENS = 27, 3092846008
 _tok = None
 
 
@@ -65,9 +74,9 @@ def write(path, arr):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--train_tokens", type=float, default=3e9)
+    ap.add_argument("--train_tokens", type=float, default=2 ** 33)
     ap.add_argument("--eval_tokens", type=int, default=2 ** 22)
-    ap.add_argument("--workers", type=int, default=os.cpu_count())
+    ap.add_argument("--workers", type=int, default=len(os.sched_getaffinity(0)))
     a = ap.parse_args()
     os.makedirs(OUT, exist_ok=True)
     man_path = os.path.join(OUT, "manifest.json")
@@ -101,28 +110,52 @@ def main():
 
     # --- training stream (appendable) --------------------------------------------
     p = os.path.join(OUT, "dclm_train.u16")
-    done = man.get("dclm_train", {}).get("files", [])
-    ntok = os.path.getsize(p) // 2 if os.path.exists(p) else 0
-    if ntok != man.get("dclm_train", {}).get("tokens", 0):  # partial append -> truncate to manifest
-        ntok = man.get("dclm_train", {}).get("tokens", 0)
+    pool_path = os.path.join(OUT, "manifest_pool.json")
+    pm = json.load(open(pool_path)) if os.path.exists(pool_path) else {"source": DCLM, "files": [], "cum": [], "tokens": 0}
+    ntok = pm["tokens"]
+    if not os.path.exists(p) or os.path.getsize(p) // 2 != ntok:  # partial append -> truncate to manifest
         with open(p, "r+b" if os.path.exists(p) else "wb") as fh:
             fh.truncate(ntok * 2)
-    files = dclm_files(api, "global-shard_01_of_10")
-    for f in files:
-        if ntok >= a.train_tokens:
-            break
-        if f in done:
-            continue
-        local = hf_hub_download(DCLM, f, repo_type="dataset")
-        arr = encode_docs(pool, read_parquet_texts(local))
-        with open(p, "ab") as fh:
-            arr.tofile(fh)
-        os.remove(os.path.realpath(local))
-        ntok += len(arr)
-        done.append(f)
-        man["dclm_train"] = dict(source=DCLM, files=done, tokens=ntok)
-        json.dump(man, open(man_path, "w"), indent=1)
-        print(f"train +{len(arr)/1e6:.1f}M -> {ntok/1e9:.3f}B", flush=True)
+
+    def legacy_manifest():
+        if len(pm["files"]) >= LEGACY_FILES and man.get("dclm_train", {}).get("tokens") != LEGACY_TOKENS:
+            assert pm["cum"][LEGACY_FILES - 1] == LEGACY_TOKENS, ("legacy pool mismatch", pm["cum"][LEGACY_FILES - 1])
+            man["dclm_train"] = dict(source=DCLM, files=pm["files"][:LEGACY_FILES], tokens=LEGACY_TOKENS)
+            json.dump(man, open(man_path + ".tmp", "w"), indent=1)
+            os.replace(man_path + ".tmp", man_path)
+            print("legacy pool ready", flush=True)
+
+    legacy_manifest()
+    files = [f for f in dclm_files(api, "global-shard_01_of_10") if f not in pm["files"]]
+    get = lambda f: hf_hub_download(DCLM, f, repo_type="dataset")
+    with ThreadPoolExecutor(3) as ex:
+        futs = {}
+        for i, f in enumerate(files):
+            if ntok >= a.train_tokens:
+                break
+            for g in files[i:i + 3]:
+                if g not in futs:
+                    futs[g] = ex.submit(get, g)
+            local = futs.pop(f).result()
+            arr = encode_docs(pool, read_parquet_texts(local))
+            with open(p, "ab") as fh:
+                arr.tofile(fh)
+            os.remove(os.path.realpath(local))
+            ntok += len(arr)
+            pm["files"].append(f)
+            pm["cum"].append(ntok)
+            pm["tokens"] = ntok
+            pm["complete"] = ntok >= a.train_tokens
+            pm["target_tokens"] = int(a.train_tokens)
+            json.dump(pm, open(pool_path + ".tmp", "w"), indent=1)
+            os.replace(pool_path + ".tmp", pool_path)
+            legacy_manifest()
+            print(f"train +{len(arr)/1e6:.1f}M -> {ntok/1e9:.3f}B", flush=True)
+        for fu in futs.values():
+            fu.cancel()
+    if ntok >= a.train_tokens and not pm.get("complete"):
+        pm["complete"] = True
+        json.dump(pm, open(pool_path, "w"), indent=1)
     print("done", json.dumps({k: (v if k != "dclm_train" else {"tokens": v["tokens"], "files": len(v["files"])}) for k, v in man.items()}))
 
 
