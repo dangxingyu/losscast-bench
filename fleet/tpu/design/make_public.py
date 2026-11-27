@@ -8,7 +8,8 @@ tokenizer, Marin Nemotron-CC mix, seq 4096, Paloma c4_en (primary) + dolma-v1_5 
 exactly N_EVAL evals at fixed token intervals, the last at the final step.
 Size is non-embedding params N = L * 16 d^2 (approximately), 20M..260M with mass below 150M; the Marin 32-layer
 d768 "300m" shape is reserved for the hidden A-MARIN-NCC test (never in this design).
-Seeds: configs with index % 4 == 0 get seeds 0 and 1, the rest seed 0.
+Seeds: configs with int(config_id, 16) % 4 == 0 get seeds 0 and 1, the rest seed 0 (amended 2026-11-26 19:40 from
+index % 4 == 0, which selects one size stratum of the Sobol sequence).
 """
 import hashlib
 import json
@@ -123,7 +124,9 @@ def build(i, u):
     cid = hashlib.sha1(json.dumps(canon, sort_keys=True).encode()).hexdigest()[:12]
     flops = flops_per_token(d, L) * steps * batch * SEQ
     return {"config_id": cid, "sobol_index": i, "split": "public", "optimizer_family": opt,
-            "seeds": [0, 1] if i % 4 == 0 else [0],
+            # Amended 2026-11-26 19:40: seed rule by config hash (index % 4 is collinear with the size dimension in a
+            # Sobol sequence); the design file records the 8 index-rule seed-1 runs submitted before the amendment.
+            "seeds": [0, 1] if int(cid, 16) % 4 == 0 else [0],
             "params": {"model": model, "optimizer": o, "train": train, "chinchilla_mult": sig(mult),
                        "n_params_nonembed": ne, "n_params": ne + 2 * VOCAB * d},
             "est_train_flops": flops}
@@ -142,7 +145,7 @@ def main():
                            "eval_every": f"total_steps / {N_EVAL} steps (fixed token interval per run)"},
               "box": BOX, "sobol": {"scramble_seed": SCRAMBLE_SEED, "n": N, "dims": DIMS, "skip_first": True,
                                     "generator": "design/sobol.py (Joe-Kuo, random digital shift)"},
-              "seeds": {"rule": "index % 4 == 0: seeds [0, 1]; else [0]"},
+              "seeds": {"rule": "int(config_id, 16) % 4 == 0: seeds [0, 1]; else [0] (amended 2026-11-26 19:40)"},
               "run_order": "by estimated cost (short runs first); any unfinished configs are simply absent",
               "configs": configs}
     out_dir.mkdir(parents=True, exist_ok=True)

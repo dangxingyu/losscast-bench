@@ -48,9 +48,13 @@ def main():
     lines.append("Finished per hour (PST): " + ", ".join(
         f"{h}: {hours[(h, 'public')]}p/{hours[(h, 'private')]}h" for h in sorted({h for h, _ in hours})))
     lines.append("")
-    lines.append(f"Failures not yet retried ({len(fails)}):")
-    for f in fails[:25]:
-        lines.append(f"- {f[0]} [{f[1]}] {f[2]}")
+    fp = STATE.parent / "failed.jsonl"
+    flog = [json.loads(l) for l in open(fp)] if fp.exists() else []
+    by = collections.Counter((f["pool"], (f.get("err") or "")[:70]) for f in flog)
+    ab = sum(1 for r in st.values() if r.get("state") == "abandoned")
+    lines.append(f"Failed job attempts so far: {len(flog)} (requeued once each; abandoned after 2: {ab}). By pool and reason:")
+    for (p, e), n in by.most_common(12):
+        lines.append(f"- {n} x [{p}] {e}")
     lines.append("")
     if notes.exists():
         lines.append(notes.read_text())

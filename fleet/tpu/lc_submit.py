@@ -95,14 +95,17 @@ def make_bundle() -> tuple[Path, str, str]:
         shutil.copy2(HERE / "lc_train.py", tmp / "losscast_tpu/lc_train.py")
         (tmp / "LOSSCAST_BUNDLE").write_text(f"marin {commit}\nfleet {fh}\n")
         tmp.rename(bundle)
+    for helper in ("fetch_curves.py",):  # CPU helpers (not training code; not part of the fleet hash)
+        if (HERE / helper).exists() and not (bundle / "losscast_tpu" / helper).exists():
+            shutil.copy2(HERE / helper, bundle / "losscast_tpu" / helper)
     return bundle, commit, fh
 
 
-def our_jobs() -> list[tuple[str, str, str]]:
-    out = iris("job", "list", "--prefix", USER + PREFIX, "--limit", "5000").stdout
+def our_jobs(prefix: str = PREFIX) -> list[tuple[str, str, str]]:
+    out = iris("job", "list", "--prefix", USER + prefix, "--limit", "5000").stdout
     rows = []
     for line in out.splitlines():
-        if line.startswith(USER + PREFIX):
+        if line.startswith(USER + prefix):
             parts = line.split(None, 3)
             rows.append((parts[0].removeprefix(USER), parts[1].lower(), parts[3] if len(parts) > 3 else ""))
     return rows

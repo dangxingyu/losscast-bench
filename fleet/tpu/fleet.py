@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -53,6 +54,8 @@ POOLS = {
     # preemptible pools outside us-central2: stratified data subset (copied in-region), Iris picks the region
     "v5p-8": {"tpu": "v5p-8", "regions": ["us-central1", "us-east5"], "chips": 4, "peak": 459e12, "preemptible": True, "cap": 30, "pending_cap": 8, "pdp": 8, "data_mix": SUB},
     "v5p-16": {"tpu": "v5p-16", "regions": ["us-central1", "us-east5"], "chips": 8, "peak": 459e12, "preemptible": True, "cap": 15, "pending_cap": 4, "pdp": 8, "data_mix": SUB},
+    "v5p-32": {"tpu": "v5p-32", "regions": ["us-central1", "us-east5"], "chips": 16, "peak": 459e12, "preemptible": True, "cap": 6, "pending_cap": 3, "pdp": 8, "data_mix": SUB},
+    "v6e-16": {"tpu": "v6e-16", "regions": ["us-east1", "us-east5", "europe-west4"], "chips": 16, "peak": 918e12, "preemptible": True, "cap": 6, "pending_cap": 3, "pdp": 4, "data_mix": SUB, "memory": "32GB"},
     "v6e-8": {"tpu": "v6e-8", "regions": ["us-east1", "us-east5", "europe-west4"], "chips": 8, "peak": 918e12, "preemptible": True, "cap": 25, "pending_cap": 8, "pdp": 4, "data_mix": SUB},
     "v6e-4": {"tpu": "v6e-4", "regions": ["us-east1", "us-east5", "europe-west4"], "chips": 4, "peak": 918e12, "preemptible": True, "cap": 25, "pending_cap": 8, "pdp": 4, "data_mix": SUB},
     "v5e-8": {"tpu": "v5litepod-8", "regions": ["us-west4", "europe-west4"], "chips": 8, "peak": 197e12, "preemptible": True, "cap": 10, "pending_cap": 4, "pdp": 2, "data_mix": SUB},
@@ -130,6 +133,8 @@ def place(spec, pname):
     s["timeout_s"] = int(min(16, max(2, 3 * h + 1)) * 3600)
     s["max_retries"] = 6 if pool.get("preemptible") else 2
     s["pool"], s["est_hours"] = pname, round(h, 2)
+    if pool.get("memory"):
+        s["memory"] = pool["memory"]
     s["fleet_commit"], s["design"] = S.fleet_hash(), spec.get("design", "A-MARIN-NCC-fleet" if spec.get("split_dir") == "public" else "A-MARIN-NCC")
     return s
 
@@ -167,8 +172,30 @@ def sync(st=None, verbose=True):
     return st
 
 
+def requeue_failed(st, max_tries=2):
+    """Failed runs (not cancelled by us) are logged to failed.jsonl and dropped from the state so that fill
+    re-places them (new job name suffix), at most max_tries failures per run."""
+    fpath = STATE / "failed.jsonl"
+    seen = {}
+    if fpath.exists():
+        for line in open(fpath):
+            seen[json.loads(line)["run_id"]] = seen.get(json.loads(line)["run_id"], 0) + 1
+    for rid, r in list(st.items()):
+        if r.get("state") == "failed" or (r.get("state") == "killed" and "user" not in (r.get("err") or "")):
+            with open(fpath, "a") as f:
+                f.write(json.dumps({"run_id": rid, **r, "time": time.time()}) + "\n")
+            if seen.get(rid, 0) + 1 < max_tries:
+                del st[rid]
+                print("requeue", rid, r["pool"], (r.get("err") or "")[:120])
+            else:
+                r["state"] = "abandoned"
+                print("abandon", rid, r["pool"], (r.get("err") or "")[:120])
+    save(st)
+
+
 def fill(spec_dirs, dry=False):
     st = sync(verbose=False)
+    requeue_failed(st)
     specs = []
     for d in spec_dirs:
         for p in sorted(Path(d).glob("*.json")):
@@ -184,6 +211,11 @@ def fill(spec_dirs, dry=False):
     occ = live_by_pool(st)
     total_live = sum(v["live"] for v in occ.values())
     live_rows = [r for r in S.our_jobs() if r[1] in S.LIVE]
+    n_prior = {}
+    if (STATE / "submissions.jsonl").exists():
+        for line in open(STATE / "submissions.jsonl"):
+            rr = json.loads(line)
+            n_prior[rr["run_id"]] = n_prior.get(rr["run_id"], 0) + 1
     n_sub = 0
     for fl, path, spec in specs:
         if total_live >= S.MAX_LIVE:
@@ -204,11 +236,15 @@ def fill(spec_dirs, dry=False):
             h = est_hours(spec, pool)
             if END_BY and time.time() + h * 3600 > END_BY:
                 continue
-            cands.append((h * (1 + 0.15 * pool["chips"] / 4), pname))  # mild preference for small slices
+            if h > float(os.environ.get("LOSSCAST_MAX_HOURS", "6")):
+                continue
+            # spread over every pool with room: most free pending room first, then shorter wall time
+            room = (pool["pending_cap"] - o["pending"]) / pool["pending_cap"]
+            cands.append((-round(room, 1), h * (1 + 0.15 * pool["chips"] / 4), pname))
         if not cands:
             continue
         cands.sort()
-        pname = cands[0][1]
+        pname = cands[0][-1]
         s = place(spec, pname)
         pdir = placed_dir(spec)
         pdir.mkdir(parents=True, exist_ok=True)
@@ -218,9 +254,11 @@ def fill(spec_dirs, dry=False):
             print("would place", spec["run_id"], pname, s["est_hours"], "h")
             occ[pname]["live"] += 1; occ[pname]["pending"] += 1; total_live += 1
             continue
-        rc = S.submit(str(pp), live=live_rows)
+        prior = n_prior.get(spec["run_id"], 0)
+        suffix = f"r{prior}" if prior else ""
+        rc = S.submit(str(pp), live=live_rows, suffix=suffix)
         if rc == 0:
-            st[spec["run_id"]] = {"job": S.PREFIX + spec["run_id"], "pool": pname, "spec": str(pp), "src": path,
+            st[spec["run_id"]] = {"job": S.PREFIX + spec["run_id"] + (f"-{suffix}" if suffix else ""), "pool": pname, "spec": str(pp), "src": path,
                                   "state": "pending", "submitted": time.time(), "est_hours": s["est_hours"],
                                   "split": spec.get("split_dir", "public"), "config_id": spec.get("config_id"),
                                   "data_mix": s.get("data_mix")}
@@ -234,7 +272,6 @@ def fill(spec_dirs, dry=False):
 
 def collect_done(st=None):
     """Collect curves of succeeded runs, assemble run dirs (public -> PUBLIC_OUT, hidden -> PRIVATE), validate."""
-    import subprocess
     st = st if st is not None else sync(verbose=False)
     pub_out = Path(os.environ["LOSSCAST_PUBLIC_OUT"])
     repo = Path(os.environ["LOSSCAST_REPO"])
@@ -250,10 +287,17 @@ def collect_done(st=None):
             print("collect failed", rid, repr(e)[:200]); continue
         spec = json.loads(Path(r["spec"]).read_text())
         n_exp = spec["train"]["num_train_steps"] // spec["train"]["steps_per_eval"]
+        if len(curve["eval"]) < n_exp and r.get("store_eval"):
+            # evals whose log line was lost: take them from the run's curve.json in the store (fetch_curves job)
+            for k, v in r["store_eval"].items():
+                curve["eval"].setdefault(k, {"run_id": rid, "step": int(k), **v, "from_store": True})
+            curve["eval"] = dict(sorted(curve["eval"].items(), key=lambda kv: int(kv[0])))
+            (cdir / f"{rid}.curve.json").write_text(json.dumps(curve, indent=1))
         if len(curve["eval"]) < n_exp:
-            print(f"incomplete curve {rid}: {len(curve['eval'])}/{n_exp} evals; will retry collect later")
+            print(f"incomplete curve {rid}: {len(curve['eval'])}/{n_exp} evals; fetching the store copy")
+            r["need_fetch"] = True
             r["collect_tries"] = r.get("collect_tries", 0) + 1
-            if r["collect_tries"] >= 3:
+            if r["collect_tries"] >= 6:
                 r["collected"] = "incomplete"
             continue
         curve["marin_commit"] = (curve.get("LOSSCAST_START") or {}).get("marin_commit") or "7f11f92f2da1dccdce2e05d3dfdb9dc9c3627b78"
@@ -275,9 +319,50 @@ def collect_done(st=None):
         new.append((rid, run_dir, r.get("valid")))
         save(st)
     save(st)
+    fetch_store_curves(st)
     for x in new:
         print("collected", *x)
     return new
+
+
+def fetch_store_curves(st):
+    """Submit one CPU job per split for runs whose log lost eval lines; read finished fetch jobs back."""
+    fj = STATE / "fetch_jobs.json"
+    jobs = json.loads(fj.read_text()) if fj.exists() else {}
+    states = {n: s for n, s, e in S.our_jobs("losscast-tpufleet-fetch")}
+    for name, info in list(jobs.items()):
+        if states.get(name) == "succeeded":
+            text = S.iris("job", "logs", S.USER + name, "--max-lines", "100000", "--substring", "LOSSCAST_CURVE", timeout=240).stdout
+            for line in text.splitlines():
+                i = line.find("LOSSCAST_CURVE ")
+                if i < 0:
+                    continue
+                d = json.loads(line[i + 15:])
+                r = st.get(d["run_id"])
+                if r is not None:
+                    r["store_eval"] = {k: {kk: vv for kk, vv in v.items() if kk.startswith("eval/")} for k, v in d["eval"].items()}
+                    r.pop("need_fetch", None)
+            del jobs[name]
+        elif states.get(name) in ("failed", "killed") or (name not in states and time.time() - info["t"] > 1800):
+            del jobs[name]
+    pending = {rid for info in jobs.values() for rid in info["runs"]}
+    for split in ("public", "private"):
+        want = [rid for rid, r in st.items() if r.get("need_fetch") and r.get("split") == split and rid not in pending]
+        if not want:
+            continue
+        name = f"losscast-tpufleet-fetch-{split}-{int(time.time())}"
+        env = {r: v["data"] for r, v in S.REGIONS.items()}
+        done = subprocess.run([S.IRIS, "--cluster", "marin", "job", "run", "--no-wait", "--job-name", name, "--region",
+                               S.need("LOSSCAST_TPU_REGION"), "--cpu", "1", "--memory", "3GB", "--priority", "batch",
+                               "--timeout", "1800", "--secret-behavior", "isolate", "--sync-package", "marin-levanter",
+                               "-e", "LOSSCAST_REGION_BUCKETS", json.dumps(env), "-e", "LOSSCAST_STORE_PREFIX",
+                               S.need("LOSSCAST_STORE_PREFIX"), "--", "python", "-m", "losscast_tpu.fetch_curves", split, *want],
+                              cwd=S.make_bundle()[0], env={**os.environ, "PYTHONPATH": S.BELAY}, capture_output=True, text=True, timeout=600)
+        if done.returncode == 0:
+            jobs[name] = {"runs": want, "t": time.time()}
+            print("fetch job", name, len(want))
+    fj.write_text(json.dumps(jobs))
+    save(st)
 
 
 def report():

@@ -171,6 +171,7 @@ def main():
             "wall_seconds_last_attempt": wall_and_hours(curve, config["hardware"])[0],
             "chip_hours_last_attempt": wall_and_hours(curve, config["hardware"])[1],
             "created": __import__("time").strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "missing_eval_steps": sorted(set(range(t["steps_per_eval"], steps + 1, t["steps_per_eval"])) - {int(k) for k in losses}),
             "design": spec.get("design"), "sobol_index": spec.get("sobol_index"), "design_config_id": spec.get("config_id"), "data_mix": spec.get("data_mix"),
             "fleet_commit": curve.get("fleet_commit") or spec.get("fleet_commit"),
             "notes": ["step keys = optimizer updates completed; no step-0 eval (Levanter evaluates only after updates)"]}
