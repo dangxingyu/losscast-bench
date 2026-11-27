@@ -52,12 +52,15 @@ def publish():
         os.rename(out + ".tmp", out)
         new.append(rid)
     if new:
-        subprocess.check_call(["git", "-C", REPO, "add", "--", *[f"data/train/{r}" for r in new]])
+        lst = os.path.join(STATE, "publish_paths.txt")
+        open(lst, "w").write("".join(f"data/train/{r}\n" for r in new))
+        subprocess.check_call(["git", "-C", REPO, "add", f"--pathspec-from-file={lst}"])
         fam = collections.Counter(r.split("_")[1] for r in new)
         msg = (f"Fleet data: {len(new)} public runs (" + ", ".join(f"{k} {v}" for k, v in sorted(fam.items())) + ")\n\n"
                "Checked with the v1 run checks (complete eval grid, finite losses, step 0 and final step).\n\n"
                "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
-        subprocess.check_call(["git", "-C", REPO, *AUTHOR, "commit", "-q", "-m", msg])
+        # commit only these paths (other agents may have staged changes in the same worktree)
+        subprocess.check_call(["git", "-C", REPO, *AUTHOR, "commit", "-q", "-m", msg, f"--pathspec-from-file={lst}"])
     print(f"published {len(new)} new runs; {len(bad)} not published (check errors / diverged)")
     return new, bad
 

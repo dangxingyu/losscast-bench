@@ -55,6 +55,12 @@ def main():
             print("pod_init: token pool not ready after 90 min", flush=True)
             sys.exit(1)
         time.sleep(20)
+        if int(time.time() - t0) % 120 < 20:
+            try:
+                tail = [l for l in open("/root/logs/prep.log", errors="replace").read().splitlines() if l.strip()][-1:]
+                print(f"pod_init: waiting {time.time() - t0:.0f} s; prep: {tail[0][:120] if tail else '-'}", flush=True)
+            except FileNotFoundError:
+                pass
     print(f"pod_init: {need} ready after {time.time() - t0:.0f} s", flush=True)
 
 

@@ -28,6 +28,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 RES = "/root/results"
 LEGACY_FAMILIES = {"gpu-steplaw", "B-SCHED-gpu", "B-OPT-gpu"}
+# byte-identical code of the commit each first-generation family ran with
+LEGACY_DIRS = {"gpu-steplaw": "legacy_a6c0b5a8", "B-SCHED-gpu": "legacy_e75920f5", "B-OPT-gpu": "legacy"}
 OUT_CAP = 1_700_000
 
 
@@ -162,7 +164,7 @@ def main():
             sp = os.path.join("/root/specs", s["run_id"] + ".json")
             json.dump(dict(s, pack=a.k), open(sp, "w"))
             lf = open(os.path.join("/root/logs", s["run_id"] + ".log"), "a")
-            tr = os.path.join(HERE, "legacy" if s.get("family") in LEGACY_FAMILIES else "", "train.py")
+            tr = os.path.join(HERE, LEGACY_DIRS.get(s.get("family"), ""), "train.py")
             # a started run may overrun the block by up to 40%: the exec timeout leaves room for that
             mm = max(left * 1.4, e * 1.3) - 1.0
             cmd = [sys.executable, tr, sp, "--max_minutes", f"{mm:.1f}"]

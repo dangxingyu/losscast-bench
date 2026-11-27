@@ -99,10 +99,28 @@ def card_minutes(s, hw, calib):
     return fl / eff / 60 * calib.get(hw, 1.0)
 
 
+def overhead_minutes(s, hw):
+    """Host-side time per run (python optimizer loop over tensors, launches, one loss sync per step):
+    a run cannot be faster than this however lightly the card is loaded."""
+    L = s["model"]["n_layers"]
+    nt = 9 * L + 3
+    per = 0.004 + 8e-5 * nt
+    if hw == "H100":
+        per *= 1.3
+    return s["schedule"]["total_steps"] * per / 60
+
+
+def run_minutes(s, hw, calib, k):
+    """Estimated wall minutes of the run when packed k-wide (incl. ~1.5 min compile)."""
+    return max(card_minutes(s, hw, calib) * k, overhead_minutes(s, hw) * calib.get(hw, 1.0)) + 1.5
+
+
 def pack_k(s, hw):
     n = nflop(s)
     if s["family"] in LEGACY and n > 250e6:
         return 2
+    if hw == "H100":  # 80 GB: logits of a 64k-token micro-batch are ~13 GB per process
+        return 3 if n < 40e6 else 2
     if n < 40e6:
         return 4
     if n < 100e6:
@@ -171,7 +189,7 @@ def code_at(commit):
 
 
 def commit_for_hash(h):
-    revs = subprocess.check_output(["git", "-C", REPO, "log", "--format=%H", "--", "fleet/gpu"]).decode().split()
+    revs = subprocess.check_output(["git", "-C", REPO, "log", "--all", "--format=%H", "--", "fleet/gpu"]).decode().split()
     for r in revs:
         try:
             if code_at(r)[1] == h:
@@ -341,7 +359,8 @@ def build_block(st, specs, prio, pod, hidden, minutes):
     cand.sort(key=lambda rid: (st["runs"][rid].get("hint") != pod["name"], prio[rid]))
     first = specs[cand[0]]
     cm0 = card_minutes(first, hw, calib)
-    if cm0 > minutes * 0.6:  # a long run alone on the card, full speed
+    if cm0 > minutes * 0.6 or run_minutes(first, hw, calib, pack_k(first, hw)) > minutes * 1.3:
+        cm0 = run_minutes(first, hw, calib, 1) - 1.5  # a long run alone on the card, full speed
         need = "legacy" if first["family"] in LEGACY else "pool"
         return dict(rids=[cand[0]], k=1, minutes=round(cm0 * 1.2 + 4, 1), est={cand[0]: round(cm0 + 1.5, 2)},
                     need=need, hidden=hidden, hw=hw, card_min=round(cm0, 1), cal=calib.get(hw, 1.0))
@@ -356,7 +375,10 @@ def build_block(st, specs, prio, pod, hidden, minutes):
         cm = card_minutes(s, hw, calib)
         if cm > minutes * 0.6:  # long runs get a block of their own
             continue
-        e = cm * k + 1.5
+        e = run_minutes(s, hw, calib, k)
+        if e > minutes * 1.3:  # overhead-bound and long: leave it for a solo block
+            continue
+        cm = e / k
         if chosen and tot + cm > minutes * 1.05:
             if tot > minutes * 0.8:
                 break
@@ -374,8 +396,15 @@ def build_block(st, specs, prio, pod, hidden, minutes):
                 card_min=round(tot, 1), cal=calib.get(hw, 1.0))
 
 
+LEGACY_COMMIT = {"gpu-steplaw": "a6c0b5a8beb48f46c78656823f1af07a9f15329f",
+                 "B-SCHED-gpu": "e75920f5ab1d6e30d938877710f4cc08e1f81a34", "B-OPT-gpu": "adfefb37c91a8411a6711e692bba45297335aaed"}
+
+
 def launch(st, specs, pod, blk):
-    payload = {"specs": [specs[r] for r in blk["rids"]], "est": blk["est"]}
+    def fix(s):  # first-generation families record the commit whose code run_queue uses for them
+        c = LEGACY_COMMIT.get(s["family"])
+        return dict(s, code_commit=c) if c else s
+    payload = {"specs": [fix(specs[r]) for r in blk["rids"]], "est": blk["est"]}
     raw = gzip.compress(json.dumps(payload).encode(), 9)
     b64 = base64.b64encode(raw).decode()
     st["seq"] += 1
