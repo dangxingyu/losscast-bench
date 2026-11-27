@@ -3,7 +3,7 @@
     python assemble.py SPEC.json CURVE.json OUT_ROOT [--split public|hidden] [--family A-MARIN]
 
 CURVE.json is what `lc_submit.py collect RUN_ID` writes (LOSSCAST_EVAL lines parsed from the Iris job log) or the
-run's curve.json from the store. OUT_ROOT is the public output directory or, for hidden runs, a private directory outside the repository.
+run's curve.json from the store. OUT_ROOT is shared/results/tpudata/public (public) or private/tpudata (hidden).
 """
 import argparse
 import hashlib
@@ -17,13 +17,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MARIN = Path(os.environ["LOSSCAST_MARIN_CHECKOUT"]) if os.environ.get("LOSSCAST_MARIN_CHECKOUT") else None
 OPT_SRC = {"adam": None, "muon": "muon.py", "soap": "soap.py", "kron": "kron.py", "cautious": "cautious.py",
-           "mars": "mars.py", "scion": "scion.py", "mini": "adam_mini.py"}
+           "mars": "mars.py", "scion": "scion.py", "mini": "adam_mini.py", "lion": "config.py"}
 OPT_NAME = {("adam", False): "adamw", ("adam", True): "nadamw"}
 MIX = {"dclm": ("dclm_mix", {"dclm_baseline": 3.8, "starcoderdata": 0.25, "proofpile_2": 0.055}),
        "nemotron": ("nemotron_cc_mix", {"nemotron_cc/hq_actual": 0.91351, "nemotron_cc/hq_synth": 2.72,
                     "nemotron_cc/medium_high": 0.82471, "nemotron_cc/medium": 3.38, "nemotron_cc/medium_low": 1.54,
                     "nemotron_cc/low_actual": 0.70123, "nemotron_cc/low_synth": 0.62771, "starcoderdata": 0.25,
                     "proofpile_2": 0.055})}
+MIX["nemotron_sub"] = ("nemotron_cc_mix_sub24b", MIX["nemotron"][1])  # stratified 24B-token subset (make_subset.py)
 VOCAB = 128256
 
 
@@ -43,6 +44,26 @@ def n_params(m):
     d, f, L = m["hidden_dim"], m["intermediate_dim"], m["num_layers"]
     ne = L * (4 * d * d + 3 * d * f + 2 * d) + d
     return ne + 2 * VOCAB * d, ne
+
+
+def hardware(spec, curve):
+    st = curve.get("LOSSCAST_START") or {}
+    if st.get("accelerator") and st["accelerator"] != "unknown":
+        return f"TPU {st['accelerator']} ({st.get('n_devices')} chips)"
+    return f"TPU {spec['tpu']}"
+
+
+CHIPS = {"v4": 0.5, "v5p": 0.5, "v6e": 1, "v5litepod": 1}
+
+
+def wall_and_hours(curve, hw):
+    """Wall seconds of the attempt that finished (last eval 'wall') and chip-hours."""
+    walls = [v.get("wall") for v in curve.get("eval", {}).values() if v.get("wall") is not None]
+    if not walls:
+        return None, None
+    w = max(walls)
+    n = (curve.get("LOSSCAST_START") or {}).get("n_devices")
+    return round(w), (round(w / 3600 * n, 3) if n else None)
 
 
 def main():
@@ -114,7 +135,7 @@ def main():
                      "cooldown_steps": int(steps * decay) if decay not in (None, 1, 1.0) else 0,
                      "decay_fraction": decay, "final_lr_ratio": o.get("min_lr_ratio", 0.0)},
         "eval_interval": t["steps_per_eval"],
-        "hardware": f"TPU {spec['tpu']}",
+        "hardware": hardware(spec, curve),
         "precision": "bf16 compute, fp32 params",
         "dp_size": None, "tp_size": 1,
         "n_params": total, "n_params_nonembed": nonemb,
@@ -147,6 +168,11 @@ def main():
             "fleet_code": "fleet/tpu/lc_train.py", "hardware": config["hardware"], "spec_run_id": spec["run_id"],
             "store_path": f"$LOSSCAST_GCS_ROOT/{spec.get('split_dir', 'runs')}/{spec['run_id']}/",
             "resumes": curve.get("resumes", []), "errors": errs, "reference": spec.get("reference"),
+            "wall_seconds_last_attempt": wall_and_hours(curve, config["hardware"])[0],
+            "chip_hours_last_attempt": wall_and_hours(curve, config["hardware"])[1],
+            "created": __import__("time").strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "design": spec.get("design"), "sobol_index": spec.get("sobol_index"), "design_config_id": spec.get("config_id"), "data_mix": spec.get("data_mix"),
+            "fleet_commit": curve.get("fleet_commit") or spec.get("fleet_commit"),
             "notes": ["step keys = optimizer updates completed; no step-0 eval (Levanter evaluates only after updates)"]}
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     print(run_id, "errors:", errs, "n_eval:", len(losses))

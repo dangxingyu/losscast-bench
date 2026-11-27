@@ -69,6 +69,11 @@ MIXES = {  # name -> {component: (cache, raw source (identity only), weight, tex
         "proofpile_2": ("tokenized/proofpile_2-4a35c7/", "raw/proof-pile-2-f1b1d8", 0.055, "text"),
     },
 }
+# Stratified 24B-token subset of the "nemotron" mix (tpufleet 2026-11-26; built by make_subset.py: 256 evenly spaced
+# blocks of whole documents per component, token share = mix weight), copied with the Paloma eval caches to every
+# region's bucket under SUBSET_PREFIX so that non-us-central2 TPUs read in-region data. Same weights as "nemotron".
+SUBSET_PREFIX = os.environ.get("LOSSCAST_SUBSET_PREFIX", "").strip("/") + "/"  # relative to the data bucket
+MIXES["nemotron_sub"] = {k: (SUBSET_PREFIX + c, raw, w, key) for k, (c, raw, w, key) in MIXES["nemotron"].items()}
 PALOMA = {
     "c4_en": "c4_en-cf1f79",
     "dolma-v1_5": "dolma-v1_5-d3bed7",
@@ -79,8 +84,39 @@ PALOMA = {
 }
 
 
+def _metadata(path: str) -> str:
+    import urllib.request
+
+    req = urllib.request.Request(f"http://metadata.google.internal/computeMetadata/v1/{path}",
+                                 headers={"Metadata-Flavor": "Google"})
+    return urllib.request.urlopen(req, timeout=10).read().decode()
+
+
+def local_bucket() -> str:
+    """This VM's regional bucket, for LOSSCAST_DATA_BUCKET / LOSSCAST_GCS_ROOT = "auto" (jobs that may be placed in
+    any region read data and write checkpoints in their own region). LOSSCAST_REGION_BUCKETS = JSON {region: bucket}."""
+    zone = _metadata("instance/zone").rsplit("/", 1)[-1]  # projects/<n>/zones/us-east5-b
+    region = zone.rsplit("-", 1)[0]
+    buckets = json.loads(need("LOSSCAST_REGION_BUCKETS"))
+    if region not in buckets:
+        raise SystemExit(f"LOSSCAST_FATAL no data bucket for region {region}")
+    return buckets[region].rstrip("/")
+
+
+def data_bucket() -> str:
+    b = need("LOSSCAST_DATA_BUCKET")
+    return local_bucket() if b == "auto" else b
+
+
+def gcs_root() -> str:
+    r = need("LOSSCAST_GCS_ROOT")
+    return f"{local_bucket()}/{need('LOSSCAST_STORE_PREFIX').strip('/')}" if r == "auto" else r
+
+
 def data_config(eval_sets: list[str], mix: str) -> LmDataConfig:
-    bucket = need("LOSSCAST_DATA_BUCKET")
+    bucket = data_bucket()
+    if mix == "nemotron_sub" and SUBSET_PREFIX == "/":
+        raise SystemExit("set LOSSCAST_SUBSET_PREFIX for data mix nemotron_sub")
     components, weights = {}, {}
     for name, (cache, raw, weight, key) in MIXES[mix].items():
         cache, raw = f"{bucket}/{cache}", f"{bucket}/{raw}"
@@ -90,7 +126,7 @@ def data_config(eval_sets: list[str], mix: str) -> LmDataConfig:
                                             flat_cache=False, tags=[])
         weights[name] = weight
     for short in eval_sets:
-        cache = f"{bucket}/tokenized/paloma/{PALOMA[short]}"
+        cache = f"{bucket}/{SUBSET_PREFIX if mix == 'nemotron_sub' else ''}tokenized/paloma/{PALOMA[short]}"
         raw = f"{bucket}/raw/paloma-fc6827/65cd6fc/{short}/val/val*.jsonl.gz"
         fmt = TextLmDatasetFormat(text_key="text")
         src = UrlDatasetSourceConfig(cache_dir=cache, format=fmt, tags=[], train_urls=[], validation_urls=[raw])
@@ -190,8 +226,10 @@ class CurveTrackerConfig(TrackerConfig):
 
 def build(spec: dict) -> tuple[TrainLmConfig, str]:
     run_id = spec["run_id"]
-    out = f"{need('LOSSCAST_GCS_ROOT')}/{spec.get('split_dir', 'runs')}/{run_id}"
-    m, t = spec["model"], spec["train"]
+    out = f"{gcs_root()}/{spec.get('split_dir', 'runs')}/{run_id}"
+    m, t = spec["model"], dict(spec["train"])
+    if t.get("per_device_parallelism") == "auto":  # max sequences per chip per microbatch, by TPU generation
+        t["per_device_parallelism"] = t["per_device_eval_parallelism"] = auto_pdp(spec)
     model = LlamaConfig(max_seq_len=t["seq_len"], hidden_dim=m["hidden_dim"], intermediate_dim=m["intermediate_dim"],
                         num_layers=m["num_layers"], num_heads=m["num_heads"], num_kv_heads=m.get("num_kv_heads", m["num_heads"]),
                         tie_word_embeddings=m.get("tie_word_embeddings", False), gradient_checkpointing=True,
@@ -215,9 +253,30 @@ def build(spec: dict) -> tuple[TrainLmConfig, str]:
     return cfg, out
 
 
+def accelerator_type() -> str:
+    try:
+        return _metadata("instance/attributes/accelerator-type").strip()
+    except Exception:
+        return os.environ.get("TPU_ACCELERATOR_TYPE", "unknown")
+
+
+# HBM per chip: v4 32 GB, v5p 95 GB, v6e 32 GB, v5e 16 GB. 4 x 4096-token sequences per chip fit on v4 at 300M.
+PDP_CAP = {"v4": 4, "v5p": 8, "v6e": 4, "v5litepod": 2, "v5e": 2}
+CHIPS_PER_CORE_UNIT = {"v4": 2, "v5p": 2}  # v4-8 / v5p-8 = 4 chips; v6e-N / v5litepod-N = N chips
+
+
+def auto_pdp(spec: dict) -> int:
+    acc = accelerator_type()  # e.g. v5p-8, v6e-4, v5litepod-8, v4-16
+    gen, _, n = acc.partition("-")
+    chips = int(n) // CHIPS_PER_CORE_UNIT.get(gen, 1) if n.isdigit() else 4
+    per_chip = max(1, spec["train"]["batch_size"] // chips)
+    cap = PDP_CAP.get(gen, 2)
+    return max(d for d in range(1, min(cap, per_chip) + 1) if per_chip % d == 0)
+
+
 def record_start(spec: dict, out: str) -> None:
     """Called from the tracker init (process 0, after jax.distributed.initialize); never before it."""
-    record = {"spec": spec, "marin_commit": os.environ.get("LC_MARIN_COMMIT"),
+    record = {"spec": spec, "marin_commit": os.environ.get("LC_MARIN_COMMIT"), "accelerator": accelerator_type(),
               "fleet_commit": os.environ.get("LC_FLEET_COMMIT"), "device": str(jax.devices()[0]),
               "n_devices": jax.device_count(), "n_processes": jax.process_count(), "started_at": time.time()}
     try:
@@ -237,7 +296,8 @@ def record_start(spec: dict, out: str) -> None:
         p.write_text(json.dumps(record, default=str, indent=1))
     except Exception as e:
         print(f"LOSSCAST_WARN config write failed: {e!r}", flush=True)
-    print("LOSSCAST_START " + json.dumps({"run_id": spec["run_id"], "out": out, "n_devices": jax.device_count(),
+    print("LOSSCAST_START " + json.dumps({"run_id": spec["run_id"], "out": out.split("/", 3)[-1],
+                                           "accelerator": record.get("accelerator"), "n_devices": jax.device_count(),
                                            "n_processes": jax.process_count(), "device": str(jax.devices()[0])}),
           flush=True)
 

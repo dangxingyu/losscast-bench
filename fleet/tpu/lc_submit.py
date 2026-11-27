@@ -18,6 +18,14 @@ Required environment (no internal defaults; keep them in a git-ignored local env
   LOSSCAST_GCS_ROOT       store prefix for checkpoints and curves (forwarded to the job)
   LOSSCAST_DATA_BUCKET    bucket holding Marin's tokenized caches, same region as the TPUs (forwarded)
   LOSSCAST_TPU_REGION     region to schedule in (the caches' region)
+Optional:
+  LOSSCAST_REGIONS        JSON {region: {"data": bucket, "root": store prefix}} for multi-region fleets; a spec with
+                          "region" uses that region's data bucket and store prefix (data and checkpoints stay in-region)
+  LOSSCAST_MAX_LIVE       cap on live losscast-tpu jobs (default 8)
+  LOSSCAST_SUBSET_PREFIX  bucket-relative prefix of the copied data subset (data mix "nemotron_sub")
+  LOSSCAST_STORE_PREFIX   bucket-relative store prefix used when a job resolves its bucket itself (region "any")
+Spec fields used here: tpu (one type or a comma list of same-host-count types), region, preemptible (bool),
+cpu, memory, disk, timeout_s, max_retries.
 """
 from __future__ import annotations
 
@@ -47,7 +55,8 @@ IRIS = need("IRIS_BIN")
 BELAY = need("IRIS_PYTHONPATH", allow_empty=True)
 USER = need("IRIS_USER_PREFIX")
 PREFIX = "losscast-tpu-"
-MAX_LIVE = 8
+MAX_LIVE = int(os.environ.get("LOSSCAST_MAX_LIVE", "8"))
+REGIONS = json.loads(os.environ.get("LOSSCAST_REGIONS") or "{}")
 LIVE = ("pending", "running", "building", "assigned")
 
 
@@ -90,7 +99,7 @@ def make_bundle() -> tuple[Path, str, str]:
 
 
 def our_jobs() -> list[tuple[str, str, str]]:
-    out = iris("job", "list", "--prefix", USER + PREFIX, "--limit", "300").stdout
+    out = iris("job", "list", "--prefix", USER + PREFIX, "--limit", "5000").stdout
     rows = []
     for line in out.splitlines():
         if line.startswith(USER + PREFIX):
@@ -99,30 +108,49 @@ def our_jobs() -> list[tuple[str, str, str]]:
     return rows
 
 
-def submit(spec_path: str, dry: bool = False, suffix: str = "") -> None:
+def region_env(spec: dict) -> tuple[str, str, str]:
+    """(region, data bucket, store prefix) for a spec: its own region if set, else the default env."""
+    region = spec.get("region") or need("LOSSCAST_TPU_REGION")
+    if region == "any":  # Iris places it in any of spec["regions"]; the job resolves its in-region bucket at start
+        return region, "auto", "auto"
+    if region in REGIONS:
+        return region, REGIONS[region]["data"], REGIONS[region]["root"]
+    if region != need("LOSSCAST_TPU_REGION"):
+        sys.exit(f"region {region} not in LOSSCAST_REGIONS")
+    return region, need("LOSSCAST_DATA_BUCKET"), need("LOSSCAST_GCS_ROOT")
+
+
+def submit(spec_path: str, dry: bool = False, suffix: str = "", live: list | None = None) -> int:
     spec = json.loads(Path(spec_path).read_text())
     run_id = spec["run_id"]
     assert all(c.isalnum() or c in "-_." for c in run_id), run_id
     name = PREFIX + run_id + (f"-{suffix}" if suffix else "")
-    live = [r for r in our_jobs() if r[1] in LIVE]
+    if live is None:
+        live = [r for r in our_jobs() if r[1] in LIVE]
     if any(r[0] == name for r in live):
         print(f"skip {name}: already live")
-        return
+        return -1
     if len(live) >= MAX_LIVE and not dry:
         sys.exit(f"{len(live)} live losscast-tpu jobs >= {MAX_LIVE}; not submitting {name}")
+    region, data_bucket, root = region_env(spec)
     bundle, commit, fh = make_bundle()
     argv = [IRIS, "--cluster", "marin", "job", "run", "--no-wait", "--job-name", name, "--enable-extra-resources",
-            "--tpu", spec["tpu"], "--region", need("LOSSCAST_TPU_REGION"), "--cpu", str(spec.get("cpu", 8)), "--memory",
+            "--tpu", spec["tpu"], *[a for r in (spec["regions"] if region == "any" else [region]) for a in ("--region", r)], "--cpu", str(spec.get("cpu", 8)), "--memory",
             spec.get("memory", "96GB"), "--disk", spec.get("disk", "50GB"), "--priority", "batch",
             "--timeout", str(int(spec.get("timeout_s", 6 * 3600))), "--max-retries", str(spec.get("max_retries", 0)),
             "--secret-behavior", "isolate", "--sync-package", "marin-levanter", "--extra", "tpu",
             "-e", "LC_SPEC", json.dumps(spec, separators=(",", ":")), "-e", "LC_MARIN_COMMIT", commit,
-            "-e", "LC_FLEET_COMMIT", fh, "-e", "LOSSCAST_GCS_ROOT", need("LOSSCAST_GCS_ROOT"),
-            "-e", "LOSSCAST_DATA_BUCKET", need("LOSSCAST_DATA_BUCKET"), "-e", "PYTHONUNBUFFERED", "1", "-e", "WANDB_MODE", "disabled",
+            "-e", "LC_FLEET_COMMIT", fh, "-e", "LOSSCAST_GCS_ROOT", root,
+            "-e", "LOSSCAST_DATA_BUCKET", data_bucket,
+            "-e", "LOSSCAST_SUBSET_PREFIX", os.environ.get("LOSSCAST_SUBSET_PREFIX", ""),
+            "-e", "LOSSCAST_STORE_PREFIX", os.environ.get("LOSSCAST_STORE_PREFIX", ""),
+            "-e", "LOSSCAST_REGION_BUCKETS", json.dumps({r: v["data"] for r, v in REGIONS.items()}), "-e", "PYTHONUNBUFFERED", "1", "-e", "WANDB_MODE", "disabled",
             "-e", "JAX_PLATFORMS", "tpu,cpu", "--", "python", "-m", "losscast_tpu.lc_train"]
+    if spec.get("preemptible") is not None:
+        argv[argv.index("--priority"):argv.index("--priority")] = ["--preemptible" if spec["preemptible"] else "--no-preemptible"]
     if dry:
-        print(" ".join(argv[:-4]))
-        return
+        print(" ".join(a if len(a) < 200 else a[:60] + "..." for a in argv[:-4]))
+        return 0
     done = subprocess.run(argv, cwd=bundle, env={**os.environ, "PYTHONPATH": BELAY}, capture_output=True, text=True,
                           timeout=600)
     tail = "\n".join(l for l in (done.stdout + done.stderr).splitlines() if not l.startswith("I2026"))[-1500:]
@@ -130,7 +158,9 @@ def submit(spec_path: str, dry: bool = False, suffix: str = "") -> None:
     STATE.mkdir(exist_ok=True)
     with open(STATE / "submissions.jsonl", "a") as f:
         f.write(json.dumps({"run_id": run_id, "job": name, "rc": done.returncode, "marin": commit, "fleet": fh,
-                            "spec": spec_path}) + "\n")
+                            "spec": spec_path, "tpu": spec["tpu"], "region": region,
+                            "preemptible": spec.get("preemptible"), "time": __import__("time").time()}) + "\n")
+    return done.returncode
 
 
 def job_name(run_id: str) -> str:
@@ -146,14 +176,14 @@ def job_name(run_id: str) -> str:
     return name
 
 
-def logs(run_id: str, n: str = "200", substring: str | None = None) -> str:
+def logs(run_id: str, n: str = "200", substring: str | None = None, job: str | None = None) -> str:
     extra = ["--substring", substring] if substring else []
-    done = iris("job", "logs", USER + job_name(run_id), "--max-lines", n, "--tail", *extra, timeout=240)
+    done = iris("job", "logs", USER + (job or job_name(run_id)), "--max-lines", n, "--tail", *extra, timeout=240)
     return done.stdout + done.stderr
 
 
-def collect(run_id: str) -> dict:
-    text = logs(run_id, "100000", "LOSSCAST_")
+def collect(run_id: str, job: str | None = None, out_dir: Path | None = None) -> dict:
+    text = logs(run_id, "100000", "LOSSCAST_", job=job)
     evals, train, meta = {}, {}, {}
     for line in text.splitlines():
         i = line.find("LOSSCAST_")
@@ -170,10 +200,16 @@ def collect(run_id: str) -> dict:
             train[str(rec["step"])] = rec["loss"]
         elif tag in ("LOSSCAST_START", "LOSSCAST_DONE", "LOSSCAST_FATAL"):
             meta[tag] = rec
+            if tag == "LOSSCAST_START":
+                meta["n_starts"] = meta.get("n_starts", 0) + 1
+        elif tag == "LOSSCAST_RESUME":
+            meta.setdefault("resumes", []).append({"evals_before": rec.get("eval_steps"),
+                                                   "after_eval_step": max(evals) if evals else None})
     out = {"run_id": run_id, "eval": {str(k): evals[k] for k in sorted(evals)},
            "train": dict(sorted(train.items(), key=lambda kv: int(kv[0]))), **meta}
-    STATE.mkdir(exist_ok=True)
-    (STATE / f"{run_id}.curve.json").write_text(json.dumps(out, indent=1))
+    od = out_dir or STATE
+    od.mkdir(parents=True, exist_ok=True)
+    (od / f"{run_id}.curve.json").write_text(json.dumps(out, indent=1))
     return out
 
 
