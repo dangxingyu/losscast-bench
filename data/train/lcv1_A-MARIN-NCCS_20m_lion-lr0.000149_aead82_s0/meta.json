@@ -1,0 +1,28 @@
+{
+ "family": "A-MARIN-NCCS",
+ "config_id": "aead82678db0",
+ "seed": 0,
+ "split": "public",
+ "code_repo": "github.com/marin-community/marin",
+ "code_commit": "7f11f92f2da1dccdce2e05d3dfdb9dc9c3627b78",
+ "code_kind": "rewrite",
+ "fleet_code": "fleet/tpu/lc_train.py",
+ "hardware": "TPU v5litepod-8 (8 chips)",
+ "spec_run_id": "p435-2c05a0-s0",
+ "store_path": "$LOSSCAST_GCS_ROOT/public/p435-2c05a0-s0/",
+ "resumes": [],
+ "errors": [],
+ "reference": null,
+ "wall_seconds_last_attempt": 602,
+ "chip_hours_last_attempt": 1.338,
+ "created": "2026-11-26T17:50:22-0800",
+ "design": "A-MARIN-NCC-fleet",
+ "sobol_index": 435,
+ "design_config_id": "2c05a0355255",
+ "data_mix": "nemotron_sub",
+ "fleet_commit": "774b90e046",
+ "notes": [
+  "step keys = optimizer updates completed; no step-0 eval (Levanter evaluates only after updates)",
+  "family A-MARIN-NCCS: Marin Nemotron-CC mix, stratified 23.6B-token subset (relabelled 2026-11-27 03:05 from A-MARIN-NCC after paired full-vs-subset checks)"
+ ]
+}
