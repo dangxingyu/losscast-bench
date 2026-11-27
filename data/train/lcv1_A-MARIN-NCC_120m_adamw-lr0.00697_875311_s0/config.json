@@ -1,0 +1,67 @@
+{
+ "run_id": "lcv1_A-MARIN-NCC_120m_adamw-lr0.00697_875311_s0",
+ "model": {
+  "arch": "transformer",
+  "n_layers": 9,
+  "d_model": 896,
+  "n_heads": 14,
+  "head_dim": 64,
+  "d_ff": 3584,
+  "vocab_size": 128256,
+  "activation": "swiglu",
+  "norm_type": "rmsnorm",
+  "rope": true,
+  "n_kv_heads": 14,
+  "tied_embeddings": false
+ },
+ "optimizer": {
+  "name": "adamw",
+  "lr": 0.00697,
+  "weight_decay": 0.253,
+  "beta1": 0.9,
+  "beta2": 0.943,
+  "eps": 1e-10,
+  "grad_clip": 1.0,
+  "mup": false
+ },
+ "data": {
+  "dataset": "nemotron_cc_mix_sub24b",
+  "tokenizer": "meta-llama/Meta-Llama-3.1-8B",
+  "seq_len": 4096,
+  "batch_tokens": 262144,
+  "tokens_total": 1588592640,
+  "mix": {
+   "nemotron_cc/hq_actual": 0.91351,
+   "nemotron_cc/hq_synth": 2.72,
+   "nemotron_cc/medium_high": 0.82471,
+   "nemotron_cc/medium": 3.38,
+   "nemotron_cc/medium_low": 1.54,
+   "nemotron_cc/low_actual": 0.70123,
+   "nemotron_cc/low_synth": 0.62771,
+   "starcoderdata": 0.25,
+   "proofpile_2": 0.055
+  },
+  "eval_dataset": "c4_en"
+ },
+ "schedule": {
+  "lr_schedule": "linear",
+  "warmup_steps": 787,
+  "total_steps": 6060,
+  "cooldown_steps": 0,
+  "decay_fraction": null,
+  "final_lr_ratio": 0.0
+ },
+ "eval_interval": 202,
+ "hardware": "TPU v5p-16 (8 chips)",
+ "precision": "bf16 compute, fp32 params",
+ "dp_size": null,
+ "tp_size": 1,
+ "n_params": 345457280,
+ "n_params_nonembed": 115622528,
+ "family": "A-MARIN-NCC",
+ "config_id": "875311c1bc7d",
+ "seed": 0,
+ "eval_every_tokens": 52953088,
+ "code_repo": "github.com/marin-community/marin",
+ "code_commit": "7f11f92f2da1dccdce2e05d3dfdb9dc9c3627b78"
+}
