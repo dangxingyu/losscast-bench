@@ -1,0 +1,65 @@
+{
+  "run_id": "lcv1_B-OPT-gpu_72m_cautious_lr0.00176_84bce6_s1",
+  "family": "B-OPT-gpu",
+  "seed": 1,
+  "model": {
+    "arch": "transformer",
+    "n_layers": 6,
+    "d_model": 576,
+    "n_heads": 9,
+    "n_kv_heads": 9,
+    "head_dim": 64,
+    "d_ff": 5016,
+    "vocab_size": 50304,
+    "activation": "gelu",
+    "norm_type": "layernorm",
+    "rope": false,
+    "rope_theta": 10000.0,
+    "tied_embeddings": true,
+    "qk_norm": false,
+    "init_std": 0.02
+  },
+  "optimizer": {
+    "name": "cautious",
+    "lr": 0.00176,
+    "weight_decay": 0.1,
+    "beta1": 0.9,
+    "beta2": 0.95,
+    "eps": 1e-08,
+    "grad_clip": 1.0,
+    "mup": false,
+    "extra": {}
+  },
+  "data": {
+    "dataset": "dclm_baseline_1.0",
+    "tokenizer": "EleutherAI/gpt-neox-20b",
+    "seq_len": 1024,
+    "batch_tokens": 32768,
+    "tokens_total": 285212672,
+    "mix": null,
+    "eval_dataset": "dclm_heldout",
+    "eval_tokens": 2097152,
+    "other_eval_datasets": [
+      "c4_en"
+    ],
+    "data_order": "DCLM token stream cut into seq_len+1 windows, permuted with numpy seed=seed; step s uses windows [s*B,(s+1)*B)"
+  },
+  "schedule": {
+    "lr_schedule": "cosine",
+    "warmup_steps": 1741,
+    "total_steps": 8704,
+    "cooldown_steps": 0,
+    "final_lr_ratio": 0.005681818181818182
+  },
+  "eval_interval": 256,
+  "eval_every_tokens": 8388608,
+  "code_repo": "github.com/dangxingyu/losscast-bench (fleet/gpu)",
+  "config_id": "84bce666d3c0",
+  "code_commit": "adfefb37c91a8411a6711e692bba45297335aaed",
+  "n_params": 72213120,
+  "n_params_nonembed": 42648192,
+  "hardware": "NVIDIA GB200",
+  "precision": "bf16",
+  "dp_size": 1,
+  "tp_size": 1
+}
