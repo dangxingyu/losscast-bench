@@ -27,8 +27,8 @@ LABEL = {"T0-opus": "T0 Opus 5.5", "T1-opus": "T1 Opus 5.5", "T0-fable": "T0 Fab
          "ncpl_intermediate": "NCPL-intermediate", "xgboost_ultimate": "xgboost_ultimate (train-only sel.)",
          "xgboost_ultimate_kfold": "xgboost_ultimate (k-fold sel.)", "nearest_trainonly": "nearest public run",
          "chinchilla_refit": "chinchilla_refit"}
-GROUPS = [("marin|32x1024", "Marin 520m"), ("marin|32x1536", "Marin 1.2b"), ("steplaw|13x1280", "StepLaw 13x1280"),
-          ("steplaw|16x2048", "StepLaw 16x2048"), ("nanochat|18x1152", "nanochat d18"), ("nanochat|24x1536", "nanochat d24")]
+GROUPS = [("marin|32x1024", "Marin 520m"), ("marin|32x1536", "Marin 1.2b"), ("steplaw|13x1280", "StepLaw\n13x1280"),
+          ("steplaw|16x2048", "StepLaw\n16x2048"), ("nanochat|18x1152", "nanochat d18"), ("nanochat|24x1536", "nanochat d24")]
 
 
 def style():
@@ -47,14 +47,15 @@ def fig_cmae(o, out):
             ax.errorbar(i, r["cmae"], yerr=[[r["cmae"] - lo], [hi - r["cmae"]]], fmt="o", color=COL[n], ms=4, capsize=2)
         if fl:
             ax.axhspan(0, fl["floor_cmae"], color="0.85", zorder=0, lw=0)
-        ax.set_title(f"{title} (n={o['groups'].get(g, 0)})", fontsize=9)
+        ax.set_title(f"{title}\n(n={o['groups'].get(g, 0)})", fontsize=9)
         ax.set_xticks([])
         ax.set_ylim(bottom=0)
     axes[0].set_ylabel("Curve MAE, last 90% (nats)")
     handles = [plt.Line2D([], [], marker="o", ls="", color=COL[n], label=LABEL[n]) for n in names]
     handles.append(plt.Rectangle((0, 0), 1, 1, color="0.85", label="seed floor (where measured)"))
     fig.legend(handles=handles, loc="lower center", ncol=5, frameon=False, bbox_to_anchor=(0.5, -0.12))
-    fig.suptitle("Val sample (240 runs, train-only public data): Curve MAE by source and size, 95% bootstrap CI", fontsize=10)
+    fig.suptitle("Val sample (240 runs; Fable cells cover batches 0-11/12, about half), train-only public data: "
+                 "Curve MAE by source and size, 95% CI over runs", fontsize=10, y=1.1)
     fig.savefig(out / "fig_cmae.png")
     plt.close(fig)
 
@@ -67,21 +68,26 @@ def fig_paired(o, out):
         y = 0
         ticks = []
         for g in gs:
+            ys = []
             for c in cells:
                 r = o["paired"].get(f"{c}:{ref}", {}).get(g)
                 if not r:
                     continue
-                d, (lo, hi) = r["cmae"]["diff"], r["cmae"]["ci95"]
+                d = r["cmae"]["diff"]
+                lo, hi = r["cmae"].get("ci95_session", r["cmae"]["ci95"])
                 ax.errorbar(d, y, xerr=[[d - lo], [hi - d]], fmt="o", color=COL[c], ms=4, capsize=2)
+                ys.append(y)
                 y -= 1
-            ticks.append((y + len(cells) / 2 + 0.5, {"ncpl": "Marin+StepLaw (macro)", "all": "all (macro)"}.get(g, g)))
-            y -= 0.7
+            if ys:
+                ticks.append((float(np.mean(ys)), {"ncpl": "Marin+StepLaw\n(macro)", "all": "all sources\n(macro)"}.get(g, g)))
+            y -= 0.8
         ax.axvline(0, color="k", lw=0.8)
         ax.set_yticks([t[0] for t in ticks], [t[1] for t in ticks])
-        ax.set_xlabel(f"Curve MAE difference: LLM cell - {LABEL[ref]} (nats; <0 = LLM better)")
+        ax.set_title(f"LLM cell minus {LABEL[ref]}", fontsize=9)
+        ax.set_xlabel("Curve MAE difference (nats; < 0 = LLM better)")
     handles = [plt.Line2D([], [], marker="o", ls="", color=COL[c], label=LABEL[c]) for c in cells]
     fig.legend(handles=handles, loc="lower center", ncol=4, frameon=False, bbox_to_anchor=(0.5, -0.1))
-    fig.suptitle("Paired bootstrap differences on the same runs, 95% CI", fontsize=10)
+    fig.suptitle("Paired differences on the same runs; 95% CI from a bootstrap over sessions (batches of 10 runs)", fontsize=10)
     fig.tight_layout()
     fig.savefig(out / "fig_paired.png")
     plt.close(fig)
