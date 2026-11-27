@@ -13,8 +13,8 @@ predictions and outcomes) and result files: `shared/results/worldmodel/` of the 
 | NCPL's recipe trained by us (2 + 24 epochs; NCPL: 10 + 400) | 0.0319 [0.0297, 0.0342] | 0.0409 [0.0373, 0.0449] | n/a |
 | **this model**: Qwen3-1.7B, all sources, JSON text, head C, refit on train | **0.0278 [0.0262, 0.0295]** | **0.0394 [0.0351, 0.0442]** | 0.653 |
 
-Paired vs NCPL-intermediate: Curve MAE NCPL better (+0.0043 / +0.0047; a second training seed of this model gives
-0.0289 / 0.0413 and +0.0054 / +0.0066). Final-loss MAE moves by ~0.02 between seeds (Marin 0.0132 vs 0.0326), so no
+Over three training seeds this model is at Marin 0.0277 (0.0265-0.0289), StepLaw 0.0411 (0.0394-0.0425), nanochat
+0.641; NCPL-intermediate is better than every seed (paired +0.003..+0.008). Final-loss MAE moves by ~0.02 between seeds (Marin 0.0132 vs 0.0326), so no
 final-loss claim is made. Qwen3-8B gave no gain over 1.7B at equal data; Qwen3-30B-A3B (LoRA) was not affordable
 on one GPU; code inputs were inconclusive (see the report). On the fleet families, data is the main lever: with all
 2,149 public fleet runs instead of a third, stable dev runs of the hidden-test family A-MARIN-NCC go from 0.325 to
