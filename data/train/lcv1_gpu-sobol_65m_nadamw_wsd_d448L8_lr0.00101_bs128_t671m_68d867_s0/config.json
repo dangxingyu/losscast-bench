@@ -1,0 +1,66 @@
+{
+  "run_id": "lcv1_gpu-sobol_65m_nadamw_wsd_d448L8_lr0.00101_bs128_t671m_68d867_s0",
+  "family": "gpu-sobol",
+  "seed": 0,
+  "model": {
+    "arch": "transformer",
+    "n_layers": 8,
+    "d_model": 448,
+    "n_heads": 7,
+    "n_kv_heads": 7,
+    "head_dim": 64,
+    "d_ff": 1216,
+    "vocab_size": 50304,
+    "activation": "swiglu",
+    "norm_type": "rmsnorm",
+    "rope": true,
+    "rope_theta": 10000.0,
+    "tied_embeddings": false,
+    "qk_norm": false,
+    "init_std": 0.02
+  },
+  "optimizer": {
+    "name": "nadamw",
+    "lr": 0.00101,
+    "weight_decay": 0.22,
+    "beta1": 0.9,
+    "beta2": 0.95,
+    "eps": 1e-08,
+    "grad_clip": 1.0,
+    "mup": false,
+    "extra": {}
+  },
+  "data": {
+    "dataset": "dclm_baseline_1.0",
+    "tokenizer": "EleutherAI/gpt-neox-20b",
+    "seq_len": 1024,
+    "batch_tokens": 131072,
+    "tokens_total": 671088640,
+    "mix": null,
+    "eval_dataset": "dclm_heldout",
+    "eval_tokens": 2097152,
+    "other_eval_datasets": [
+      "c4_en"
+    ],
+    "data_order": "first 8589934592 tokens of the DCLM token stream cut into seq_len+1 windows, permuted with numpy seed=seed; step s uses windows [s*B,(s+1)*B)",
+    "train_pool_tokens": 8589934592
+  },
+  "schedule": {
+    "lr_schedule": "wsd",
+    "warmup_steps": 320,
+    "total_steps": 5120,
+    "cooldown_steps": 1879,
+    "final_lr_ratio": 0.0229
+  },
+  "eval_interval": 256,
+  "eval_every_tokens": 33554432,
+  "code_repo": "github.com/dangxingyu/losscast-bench (fleet/gpu)",
+  "config_id": "68d867c3674e",
+  "code_commit": "1522a86c6d6aed3061930ea14319a788869a2b51",
+  "n_params": 64576960,
+  "n_params_nonembed": 19504576,
+  "hardware": "NVIDIA H100 80GB HBM3",
+  "precision": "bf16",
+  "dp_size": 1,
+  "tp_size": 1
+}
