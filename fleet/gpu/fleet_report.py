@@ -19,6 +19,7 @@ E = os.environ
 PUB, REPO, STATE, PODS = E["LOSSCAST_PUBLIC_DIR"], E["LOSSCAST_REPO"], E["LOSSCAST_STATE"], E["LOSSCAST_PODS"]
 PRIV = os.path.join(E["LOSSCAST_PRIVATE_DIR"], "runs")
 sys.path.insert(0, REPO)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # strings that must never reach a commit: generic store/home patterns plus site-specific ones from the env
 FORBID = re.compile("|".join([r"/scr/", r"/home/", r"s3://", r"gs://"] + [x for x in E.get("LOSSCAST_FORBID", "").split(",") if x]))
 AUTHOR = ["-c", "user.name=dangxingyu", "-c", "user.email=3121333815@qq.com"]
@@ -88,11 +89,12 @@ def status(out_md):
     hist = st.get("hist", [])
     pub = [h for h in hist if h["split"] == "public"]
     hid = [h for h in hist if h["split"] == "hidden"]
-    nrepo = len(glob.glob(os.path.join(REPO, "data", "train", "lcv1_*")))
+    gpu_fams = ("gpu-sobol", "gpu-steplaw", "B-OPT-gpu", "B-SCHED-gpu")
+    nrepo = sum(len(glob.glob(os.path.join(REPO, "data", "train", f"lcv1_{f}_*"))) for f in gpu_fams)
     lines.append(f"# fleetop status ({time.strftime('%Y-%m-%d %H:%M %Z')})\n")
     lines.append(f"Nodes warm {warm}/10, cards busy {busy}/{tot} (warm nodes).  "
                  f"Runs collected this session: **public {len(pub)}**, **hidden {len(hid)}**; "
-                 f"lcv1 runs in repo data/train: {nrepo}.\n")
+                 f"GPU-family runs in repo data/train: {nrepo}.\n")
     lines.append("| pod | gpu (granted) | state | cards busy | blocks queued | epoch |\n|---|---|---|---|---|---|")
     lines += pods
     # per hour
@@ -112,10 +114,11 @@ def status(out_md):
     c = collections.Counter(r.get("st") for r in runs.values())
     lines.append(f"\nSpec pool: {dict(c)} (pending includes the not-yet-started part of the 4096-config design).")
     blocks = st["blocks"]
+    used = lambda b: (b.get("used_min", b["card_min"]) if (b.get("done") or b.get("started_seen")) and not b.get("released") else 0.0)
     open_b = [b for b in blocks if not b.get("done") and not b.get("released")]
     lines.append(f"Blocks: {len(blocks)} launched, {sum(1 for b in blocks if b.get('done'))} returned, "
-                 f"{len(open_b)} outstanding; GB200 card-min share hidden "
-                 f"{sum(b['card_min'] for b in blocks if b['hidden'] and b['hw']=='GB200') / max(1, sum(b['card_min'] for b in blocks if b['hw']=='GB200')):.2f}.")
+                 f"{len(open_b)} outstanding; GB200 card-time share hidden (collected + in flight) "
+                 f"{__import__('dispatch').hidden_share(st):.2f} (target 0.20).")
     lines.append(f"Time-estimate calibration (observed/estimated): {st.get('calib')}.")
     stuck = []
     for b in open_b:

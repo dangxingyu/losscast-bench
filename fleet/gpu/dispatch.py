@@ -162,7 +162,11 @@ def pods():
         cards = ps.get("cards")
         hw = "H100" if "H100" in (ps.get("requested", {}).get("gpu") or "") else "GB200"
         req = ps.get("requested", {}).get("gpu", "x1")
-        out[name] = dict(dir=p, warm=ps.get("state") == "warm", ncards=len(cards) if cards else 0,
+        try:
+            tmo = float(json.load(open(os.path.join(p, "run.json")))["pod"].get("timeout_s", 21600))
+        except Exception:
+            tmo = 21600.0
+        out[name] = dict(dir=p, warm=ps.get("state") == "warm", timeout_s=tmo, ncards=len(cards) if cards else 0,
                          req_cards=int(req.split("x")[-1]) if "x" in req else 1, hw=hw, epoch=ps.get("epoch"),
                          tasks=ps.get("tasks") or {}, state=ps.get("state"))
     return out
@@ -344,12 +348,15 @@ def collect_block(st, blk, pod):
 
 
 # ---------------------------------------------------------------- block building
-def build_block(st, specs, prio, pod, hidden, minutes):
+def build_block(st, specs, prio, pod, hidden, minutes, cap=1e9):
+    """cap: minutes left before the pod is killed (pod timeout), after the work already queued there"""
     hw = pod["hw"]
     calib = st["calib"]
+    minutes = min(minutes, cap)
     pend = [rid for rid, r in st["runs"].items() if r.get("st") == "pending"]
     want_hidden = lambda s: s["split_hint"] == "hidden"
-    cand = [rid for rid in pend if rid in specs and want_hidden(specs[rid]) == hidden]
+    cand = [rid for rid in pend if rid in specs and want_hidden(specs[rid]) == hidden
+            and run_minutes(specs[rid], hw, calib, 1) * 1.2 + 4 <= cap]
     if hw == "H100":
         cand = [rid for rid in cand if specs[rid]["family"] not in LEGACY
                 and card_minutes(specs[rid], hw, calib) <= 150]
@@ -369,8 +376,6 @@ def build_block(st, specs, prio, pod, hidden, minutes):
     for rid in cand:
         s = specs[rid]
         if pack_k(s, hw) < k:  # bigger model than the block's class: leave it for a block of its own class
-            continue
-        if (s["family"] in LEGACY) != (first["family"] in LEGACY):
             continue
         cm = card_minutes(s, hw, calib)
         if cm > minutes * 0.6:  # long runs get a block of their own
@@ -426,6 +431,8 @@ def launch(st, specs, pod, blk):
             break
     if rc != 0 or eid is None:
         log("launch failed", pod["name"], rc, out[-300:])
+        if "no answer from the run's bridge" in out:
+            st.setdefault("mk_down_until", {})[pod["name"]] = now() + 20 * 60
         return None
     blk.update(eid=eid, pod=pod["name"], tag=tag, launched=now(), done=False)
     st["blocks"].append(blk)
@@ -434,6 +441,18 @@ def launch(st, specs, pod, blk):
     log(f"launched {pod['name']} {eid} {tag} {'HIDDEN' if blk['hidden'] else 'public'} k={blk['k']} "
         f"{len(blk['rids'])} runs {blk['minutes']:.0f} min ({blk['card_min']:.0f} card-min)")
     return eid
+
+
+def hidden_share(st):
+    """Hidden share of GB200 card time: collected runs (wall / packing, same-seed duplicates excluded) plus the
+    planned card time of hidden blocks in flight."""
+    done = {"hidden": 0.0, "public": 0.0}
+    for h in st["hist"]:
+        if h["hw"] == "GB200" and h.get("wall"):
+            done[h["split"]] += h["wall"] / 60 / (h.get("k") or 1)
+    fly = sum(b["card_min"] for b in st["blocks"] if b["hw"] == "GB200" and b["hidden"] and not b.get("done")
+              and not b.get("released"))
+    return (done["hidden"] + fly) / max(1.0, done["hidden"] + done["public"] + fly)
 
 
 def adopt(st, specs, P):
@@ -516,7 +535,8 @@ def cycle(dry=False):
             collect_block(st, blk, pod)
         elif pod and not blk.get("released") and (
                 (blk.get("stale_after") and now() > blk["stale_after"] + 60 and not blk.get("started_seen"))
-                or (not pod["warm"] and now() - blk["launched"] > 150 * 60)):
+                or (not pod["warm"] and now() - blk["launched"] > 150 * 60)
+                or (pod["state"] == "stopped" and not blk.get("started_seen"))):
             # queued on a pod that did not come up in time: its run_queue will refuse to start (stale_after),
             # so its specs can go elsewhere; a pod that stays down for 2.5 h loses its blocks too
             blk["released"] = True
@@ -529,17 +549,31 @@ def cycle(dry=False):
     t_run = (now() - st.setdefault("t0", now())) / 3600
     minutes = 45 if t_run < 1.5 else 70
     for name, p in P.items():
+        if p["state"] == "stopped" or st.setdefault("mk_down_until", {}).get(name, 0) > now():
+            continue  # bridge gave up / not answering: sending would block 90 s and nothing would run
         out_blocks = [b for b in st["blocks"] if b["pod"] == name and not b.get("done") and not b.get("released")]
+        # pod lifetime: the pod job is killed pod.timeout_s after it became warm; plan blocks to end before that
+        ws = st.setdefault("warm_since", {}).setdefault(name, {})
+        if p["warm"] and str(p["epoch"]) not in ws:
+            ws[str(p["epoch"])] = now()
+        life = p.get("timeout_s", 21600)
+        t_w = ws.get(str(p["epoch"]))
+        def cap_now():
+            if not (p["warm"] and t_w):
+                return 1e9
+            queued = sum(b["minutes"] for b in out_blocks if not b.get("started_seen")) / max(1, p["ncards"])
+            return (t_w + life - now()) / 60 - 10 - queued
         cards = p["ncards"] if p["warm"] else 0
         target = cards + max(1, cards // 2) if p["warm"] else 1
         while len(out_blocks) < target:
-            gb = [b for b in st["blocks"] if b["hw"] == "GB200"]
-            used = lambda b: b.get("used_min", b["card_min"]) if not b.get("released") else 0.0
-            hid_share = sum(used(b) for b in gb if b["hidden"]) / max(1.0, sum(used(b) for b in gb))
+            hid_share = hidden_share(st)
             hidden = p["hw"] == "GB200" and hid_share < HIDDEN_FRAC
-            blk = build_block(st, specs, prio, p, hidden, minutes)
+            cap = cap_now()
+            if cap < 25:
+                break
+            blk = build_block(st, specs, prio, p, hidden, minutes, cap)
             if blk is None and hidden:
-                blk = build_block(st, specs, prio, p, False, minutes)
+                blk = build_block(st, specs, prio, p, False, minutes, cap)
             if blk is None:
                 break
             if dry:
