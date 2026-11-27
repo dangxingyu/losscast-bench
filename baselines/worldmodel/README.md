@@ -15,7 +15,9 @@ predictions and outcomes) and result files: `shared/results/worldmodel/` of the 
 
 Paired vs NCPL-intermediate: Curve MAE NCPL better (+0.0043 / +0.0047); Marin final-loss MAE this model better
 (-0.0024 [-0.0038, -0.0012]). Qwen3-8B gave no gain over 1.7B at equal data; Qwen3-30B-A3B (LoRA) was not affordable
-on one GPU; code inputs were inconclusive (see the report).
+on one GPU; code inputs were inconclusive (see the report). On the fleet families, data is the main lever: with all
+2,149 public fleet runs instead of a third, stable dev runs of the hidden-test family A-MARIN-NCC go from 0.325 to
+0.183 Curve MAE (paired -0.143 [-0.191, -0.096]); runs that diverge (final loss > 5) remain mispredicted.
 
 ## Layout
 - `setup_pod.sh`: idempotent GPU-pod setup (venv /root/venv; torch cu128 aarch64; transformers 4.57; NCPL code at
@@ -60,7 +62,9 @@ Each runs in the pod after `cd engine && bash setup_pod.sh && source /root/venv/
 | final model, train only (e0020) | `python train_wm.py --name final_tr --families all --mode json H --no-dev --s1-epochs 2 --s2-epochs 20 --save-ckpt` |
 | final model for the test (e0020/e0022) | add `--include-val` (and `WM_DATA=/root/cache/data2` for data v2) |
 | eval-server path (e0021) | `python make_requests.py --split val --out R.jsonl && python predict_wm.py --requests R.jsonl --out P.json --ckpt /root/ckpt_final_tr.pt` |
-| rung 5 data v2 (e0022) | `WM_DATA=/root/cache/data2 python train_wm.py --name r5b_v2_full --families all --mode json H --s1-epochs 2 --s2-epochs 20 --eval-every 4`; one third: `--fleet-frac 0.333` |
+| rung 5 data v2 (e0025) | `WM_DATA=/root/cache/data2 python train_wm.py --name r5b_v2_full --families all --mode json H --s1-epochs 2 --s2-epochs 20 --eval-every 4`; one third: `--fleet-frac 0.333`; then `analyze.py --split dev --pred full=... --pred third=... --pair full:third` |
+| seed reference (e0026/27) | the r5b command with `--name r5b_v2_full_s1 --seed 1`; `analyze.py --pair s1:s0` |
+| recommended hidden-test model | `WM_DATA=/root/cache/data2 python train_wm.py --name final_v2_trval --families all --mode json H --no-dev --include-val --s1-epochs 2 --s2-epochs 20 --save-ckpt`, then `predict_wm.py --ckpt /root/ckpt_final_v2_trval.pt` |
 
 Checkpoints are 7 GB (1.7B, fp32) and live on the pod only; rerun the training command to rebuild one (about 35 min
 on one GB200 for the final model).
