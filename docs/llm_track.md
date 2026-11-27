@@ -23,6 +23,15 @@ Environment (no site-specific defaults in the repo):
 | `LOSSCAST_SANDBOX_VENV` | T1 | venv with numpy, scipy, scikit-learn, pandas, built from a system python (`uv venv -p /usr/bin/python3`), since the local sandbox masks every non-system directory |
 | `LOSSCAST_IRIS_CLI`, `LOSSCAST_IRIS_CLUSTER` | T1 Iris backend | path of the `iris` CLI and the cluster name |
 | `LOSSCAST_IRIS_PYTHONPATH` | optional | extra PYTHONPATH for the Iris CLI |
+| `LOSSCAST_IRIS_TASK_IMAGE` (or `--iris-task-image`) | T1 Iris backend | a task image with numpy/scipy/scikit-learn/pandas preinstalled (e.g. the public Jupyter `scipy-notebook` image); the worker then installs nothing, so the job runs with `egress_policy_none` and no network at all |
+
+Scale-up options of `scripts/llmtrack_run.py`: `--sandbox-backend iris --iris-task-image IMG` (T1 on Iris, caps
+300 CPU-s / 5 min per call and 2 CPU-h per session), `--data-dir SNAPSHOT --link-public` (hard-link public files
+from a frozen read-only copy of the data instead of copying ~110 MB per session; refused for the repo's own
+`data/`), `--input-token-cap N` (override the input-token cap, recorded in TASK.md and meta.json). Analysis of a
+batch of sessions: `scripts/llmscale_report.py` (tables by source/size/stratum, paired bootstrap over runs and over
+sessions, seed vs config-ambiguity floors), `scripts/llmscale_extract.py`, `scripts/llmscale_copy.py`,
+`scripts/llmscale_behaviour.py`, `scripts/llmscale_figure.py`.
 
 ## Session layout
 
@@ -49,7 +58,7 @@ run_id up to the trailing hash also count as siblings.
 | Tool allowlist | `claude -p --tools Read,Glob,Grep,Write` (T1 `+Bash`), `--disallowedTools` web/agents/skills, `--strict-mcp-config`, `--setting-sources project` (none present); audit checks the stream-json init tool list | enforced |
 | Paths | PreToolUse hook `gate.py --policy` (via `--settings`): Read/Glob/Grep only inside `run/bundle`, `run/out` (and the agent's own spilled tool outputs); Write only `out/predictions.json`, `out/notes.md` (T1: `out/scratch/**`) | enforced; adversarial probes denied |
 | T1 shell | gate allows only `lc-sandbox python out/scratch/<x>.py [plain args]`, foreground | enforced |
-| T1 sandbox | `lc-sandbox` ships the call to an Iris CPU job: batch priority, `--secret-behavior isolate`, `--egress-policy egress_policy_none` (worker self-check: DNS fails), 4 CPUs, RLIMIT_CPU 300 s and AS 8 GB per call, 2 CPU-h per session, Python audit-hook guard (sockets, subprocess, exec/fork, ctypes outside library dirs, writes outside out/); changed out/ files are returned through the job log | enforced (guard is in-process Python, bypassable only by code the audit flags) |
+| T1 sandbox | `lc-sandbox` ships the call to an Iris CPU job: batch priority, `--secret-behavior isolate`, `--egress-policy egress_policy_none` (worker self-check: DNS fails), task image with the scientific stack (no install step), 4 CPUs, RLIMIT_CPU 300 s and AS 8 GB per call, 2 CPU-h per session, Python audit-hook guard (sockets, subprocess, exec/fork, ctypes outside library dirs, writes outside out/); changed out/ files are returned through the job log | enforced (guard is in-process Python, bypassable only by code the audit flags) |
 | No proxy training | no torch/jax in the sandbox env, no token data in the bundle; audit scans archived scripts for torch/jax/socket/subprocess/ctypes imports | environment + audit |
 | Caps | runner kills the agent at 60 min wall / 3M input / 200k output tokens; whatever `out/predictions.json` holds then is scored | enforced (output tokens metered from content size while streaming, exact total from the result event) |
 | Audit | every executed tool call needs a gate record (by tool_use_id) and passes an offline re-check; init tools within allowlist; T1 ledger within caps | enforced post hoc |

@@ -184,6 +184,25 @@ def boot_macro(vals_by_src: dict[str, np.ndarray], rng, nb=NB) -> list[float]:
     return [float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5))]
 
 
+def boot_cluster(diff: dict[str, float], src_of: dict[str, str], batch_of: dict[str, int], macro: bool, rng,
+                 nb=NB) -> list[float]:
+    """Bootstrap over sessions: resample whole batches (every batch is one LLM session, so its runs share one
+    strategy and are not independent); per-source means over the resampled runs, macro over sources if asked."""
+    batches = sorted({batch_of[r] for r in diff})
+    by_b = {b: [r for r in diff if batch_of[r] == b] for b in batches}
+    srcs = sorted({src_of[r] for r in diff})
+    stats = []
+    for _ in range(nb):
+        pick = rng.choice(batches, size=len(batches), replace=True)
+        rs = [r for b in pick for r in by_b[b]]
+        if macro:
+            ms = [np.mean([diff[r] for r in rs if src_of[r] == s_]) for s_ in srcs if any(src_of[r] == s_ for r in rs)]
+            stats.append(np.mean(ms))
+        else:
+            stats.append(np.mean([diff[r] for r in rs]))
+    return [float(np.percentile(stats, 2.5)), float(np.percentile(stats, 97.5))]
+
+
 def verdict(ci):
     return "A better" if ci[1] < 0 else ("B better" if ci[0] > 0 else "not distinguishable")
 
@@ -200,6 +219,7 @@ def main():
     data = Path(a.data_dir)
     T = json.loads(Path(a.targets).read_text())
     ids = T["run_ids"]
+    batch_of = {r: i for i, b in enumerate(T.get("batches", [])) for r in b}
     meta, targets = {}, {}
     for rid in ids:
         d = data / "val" / rid
@@ -324,6 +344,10 @@ def main():
                     x = np.array([runs[A][r][mkey] - runs[B][r][mkey] for r in cov])
                     d, ci = float(x.mean()), boot_mean(x, rng)
                 res["cmae" if mkey == "e" else "fmae"] = {"diff": d, "ci95": ci, "verdict": verdict(ci)}
+                if batch_of and all(r in batch_of for r in cov) and len({batch_of[r] for r in cov}) >= 5:
+                    dd = {r: runs[A][r][mkey] - runs[B][r][mkey] for r in cov}
+                    cc = boot_cluster(dd, {r: meta[r]["source"] for r in cov}, batch_of, g in ("all", "ncpl"), rng)
+                    res["cmae" if mkey == "e" else "fmae"].update(ci95_session=cc, verdict_session=verdict(cc))
             if "cmae" not in res:
                 continue
             win = np.mean([runs[A][r]["e"] < runs[B][r]["e"] for r in cov])
@@ -347,7 +371,9 @@ def render(o: dict) -> str:
              "nanochat", "nanochat|18x1152", "nanochat|24x1536", "nanochat|18x1152|short", "nanochat|18x1152|long",
              "nanochat|24x1536|short", "nanochat|24x1536|long"]
     L = ["Val (public; the models may have seen these runs in pretraining). Curve MAE over the last 90% (nats), each run "
-         "weighs 1; 'all' and 'ncpl' (Marin+StepLaw) are macro over sources. 95% bootstrap CIs over runs (2,000). "
+         "weighs 1; 'all' and 'ncpl' (Marin+StepLaw) are macro over sources. 95% bootstrap CIs over runs (2,000); paired "
+         "differences also with a bootstrap over sessions (whole batches of 10 runs resampled), which is the honest interval for "
+         "LLM cells because runs of one session share one strategy. "
          "Seed floor = mean |y1-y2|/2 over re-run / seed pairs of the source (own re-runs plus the v1 fleet's seed pairs of "
          "the same pipeline as a proxy; see floors.json); config-ambiguity floor = same over runs whose config.json is identical "
          "but whose run names (hidden hyperparameters) differ. 'CMAE - floor' uses the seed floor.", ""]
@@ -371,16 +397,19 @@ def render(o: dict) -> str:
         L.append("")
     if o["paired"]:
         L += ["### Paired differences A - B (negative = A better)", "",
-              "| A : B | group | n | Curve MAE diff [95% CI] | verdict | Final MAE diff [95% CI] | verdict | runs A better |",
-              "|---|---|---|---|---|---|---|---|"]
+              "| A : B | group | n | Curve MAE diff [95% CI over runs] | verdict | [95% CI over sessions] | verdict (sessions) | "
+              "Final MAE diff [95% CI over runs] | verdict | runs A better |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
         for spec, gg in o["paired"].items():
             for g in order:
                 if g not in gg:
                     continue
                 r = gg[g]
                 c, f = r["cmae"], r["fmae"]
+                cs = c.get("ci95_session")
+                cs_s = f"[{cs[0]:+.4f}, {cs[1]:+.4f}] | {c['verdict_session']}" if cs else "n/a | n/a"
                 L.append(f"| {spec} | {g} | {r['n']} | {c['diff']:+.4f} [{c['ci95'][0]:+.4f}, {c['ci95'][1]:+.4f}] | {c['verdict']} | "
-                         f"{f['diff']:+.4f} [{f['ci95'][0]:+.4f}, {f['ci95'][1]:+.4f}] | {f['verdict']} | {r['frac_runs_A_better_cmae']:.0%} |")
+                         f"{cs_s} | {f['diff']:+.4f} [{f['ci95'][0]:+.4f}, {f['ci95'][1]:+.4f}] | {f['verdict']} | {r['frac_runs_A_better_cmae']:.0%} |")
         L.append("")
     strata = sorted(g for g in o["groups"] if g.count("|") >= 2 and not (g.startswith("nanochat|") and g.endswith("|short")))
     if strata:
