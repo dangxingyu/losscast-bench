@@ -118,7 +118,7 @@ def status(out_md):
     open_b = [b for b in blocks if not b.get("done") and not b.get("released")]
     lines.append(f"Blocks: {len(blocks)} launched, {sum(1 for b in blocks if b.get('done'))} returned, "
                  f"{len(open_b)} outstanding; GB200 card-time share hidden (collected + in flight) "
-                 f"{__import__('dispatch').hidden_share(st):.2f} (target 0.20).")
+                 f"{__import__('dispatch').hidden_share(st):.2f} (target {E.get('LOSSCAST_HIDDEN_FRAC', '0.2')}).")
     lines.append(f"Time-estimate calibration (observed/estimated): {st.get('calib')}.")
     stuck = []
     for b in open_b:

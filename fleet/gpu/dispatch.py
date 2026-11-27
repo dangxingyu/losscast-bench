@@ -559,10 +559,12 @@ def cycle(dry=False):
         life = p.get("timeout_s", 21600)
         t_w = ws.get(str(p["epoch"]))
         def cap_now():
+            end = float(E.get("LOSSCAST_END_TS", "0") or 0)  # operator's end: results must be back before it
+            c_end = (end - now()) / 60 - 12 - sum(b["minutes"] for b in out_blocks if not b.get("started_seen")) / max(1, p["ncards"]) if end else 1e9
             if not (p["warm"] and t_w):
-                return 1e9
+                return c_end
             queued = sum(b["minutes"] for b in out_blocks if not b.get("started_seen")) / max(1, p["ncards"])
-            return (t_w + life - now()) / 60 - 10 - queued
+            return min(c_end, (t_w + life - now()) / 60 - 10 - queued)
         cards = p["ncards"] if p["warm"] else 0
         target = cards + max(1, cards // 2) if p["warm"] else 1
         while len(out_blocks) < target:
