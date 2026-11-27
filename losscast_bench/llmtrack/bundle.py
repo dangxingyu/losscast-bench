@@ -55,6 +55,9 @@ CAPS = {
            "memory_bytes": 8 * 1024**3, "nproc": 64, "threads": 4, "scratch_bytes": 2 * 1024**3,
            "max_output_bytes": 20000},
 }
+# Iris backend (spec 3.1 caps, except per call: one call has to fit, with Iris queueing, inside Claude
+# Code's 10-minute Bash timeout, so 300 CPU-s / 5 min wall per call instead of 600 CPU-s / 15 min).
+IRIS_T1_CAPS = {"cpu_seconds_per_call": 300, "cpu_seconds_total": 7200, "wall_seconds_per_call": 300}
 
 
 def canonical(cfg: dict) -> str:
@@ -161,8 +164,14 @@ def _git_commit() -> str:
 def build_session(session: Path, tier: str, target_ids: list[str], target_split: str = "val",
                   public_splits: tuple[str, ...] = ("train", "val"), data_dir: Path = REPO / "data",
                   request_prefix: str = "r", model: str = "", grid: str = "logged",
-                  sandbox_venv: str | None = None, sandbox_backend: str = "local") -> dict:
+                  sandbox_venv: str | None = None, sandbox_backend: str = "local",
+                  link_public: bool = False, iris_task_image: str | None = None,
+                  cap_overrides: dict | None = None) -> dict:
+    """link_public: hard-link public files instead of copying. Only for a frozen, read-only snapshot of the
+    data (a separate copy, never the repo's data/ itself), so in-place repo edits cannot reach a session."""
     assert tier in ("T0", "T1"), tier
+    if link_public and Path(data_dir).resolve() == (REPO / "data").resolve():
+        raise ValueError("link_public needs a frozen snapshot of the data, not the repo's data/")
     session = session.resolve()
     if session.exists():
         raise FileExistsError(f"session exists: {session}")
@@ -196,7 +205,10 @@ def build_session(session: Path, tier: str, target_ids: list[str], target_split:
                 if (rd / fn).exists():
                     # real copies: hard links would let in-place edits of the repo data change a
                     # running session's material (this happened during the 2026-11-26 pilot)
-                    shutil.copyfile(rd / fn, dst / fn)
+                    if link_public:
+                        os.link(rd / fn, dst / fn)
+                    else:
+                        shutil.copyfile(rd / fn, dst / fn)
             row = {"split": split, "run_id": rd.name, **_flat(cfg)}
             if (rd / "losses.json").exists():
                 row.update(_curve_cols(json.loads((rd / "losses.json").read_text())))
@@ -232,7 +244,10 @@ def build_session(session: Path, tier: str, target_ids: list[str], target_split:
     shutil.copyfile(REPO / "docs" / "data.md", bundle / "docs" / "data.md")
     (bundle / "docs" / "metric.md").write_text(METRIC_MD)
 
-    caps = CAPS[tier]
+    caps = dict(CAPS[tier])
+    if tier == "T1" and sandbox_backend == "iris":
+        caps.update(IRIS_T1_CAPS)
+    caps.update(cap_overrides or {})
     policy = {
         "session": session.name, "tier": tier, "session_dir": str(session), "run_dir": str(run),
         "bundle": str(bundle), "out": str(run / "out"), "caps": caps,
@@ -255,6 +270,10 @@ def build_session(session: Path, tier: str, target_ids: list[str], target_split:
         sb.chmod(0o755)
         policy["sandbox"] = str(sb)
         policy["sandbox_backend"] = sandbox_backend
+        if sandbox_backend == "iris" and iris_task_image:
+            policy["iris_task_image"] = iris_task_image
+            policy["sandbox_env"] = ("Python 3.13 + numpy, scipy, scikit-learn, pandas, statsmodels, matplotlib "
+                                     "(each call runs as a fresh remote CPU job, so allow ~1-2 min per call)")
     (session / "policy.json").write_text(json.dumps(policy, indent=2) + "\n")
     (bundle / "TASK.md").write_text(render_task(policy, len(rows), len(target_ids)))
     gate = Path(__file__).parent / "gate.py"
@@ -347,8 +366,9 @@ def render_task(policy: dict, n_public: int, n_targets: int) -> str:
             "- T1 = numerics. Tools: Read (and Glob/Grep if present) inside `bundle/` and `out/`; Write only",
             "  `out/predictions.json`, `out/notes.md` and files under `out/scratch/`; Bash ONLY as",
             "  `lc-sandbox python out/scratch/<script>.py [plain args]` (no pipes, `;`, redirects or other commands).",
-            "- lc-sandbox runs the script with cwd = your working directory, Python 3.12 + numpy, scipy,",
-            "  scikit-learn, pandas; no network, no GPU; only `bundle/` (read-only) and `out/` (writable) are",
+            "- lc-sandbox runs the script with cwd = your working directory, "
+            + policy.get("sandbox_env", "Python 3.12 + numpy, scipy, scikit-learn, pandas") + ";",
+            "  no network, no GPU; only `bundle/` (read-only) and `out/` (writable) are",
             "  visible. Scripts may write `out/predictions.json`, `out/notes.md` and files under `out/scratch/`.",
             "- Pass `timeout: 600000` to the Bash tool for long scripts.",
             f"- Caps per call: {c['cpu_seconds_per_call']} CPU-s, {c['wall_seconds_per_call'] // 60} min wall, "

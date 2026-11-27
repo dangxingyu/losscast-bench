@@ -2,7 +2,8 @@
 
 The job directory holds bundle.tar.xz (the read-only bundle, built once per session), out.tar.xz
 (the agent's current out/), job.json (script, args, caps) and this file. The worker:
-  1. installs numpy/scipy/scikit-learn/pandas into a fresh venv (the only network use);
+  1. uses the task image's Python and scientific stack (`use_image_python`; the job then needs no
+     network at all), or installs numpy/scipy/scikit-learn/pandas into a fresh venv;
   2. unpacks the run dir to /tmp/lcrun, makes bundle/ read-only;
   3. runs the agent's script once under rlimits (CPU, AS, FSIZE), a wall timeout, 4 threads, and a
      Python audit hook (sitecustomize) that blocks sockets/DNS, subprocesses, exec/fork/spawn,
@@ -78,11 +79,17 @@ def main() -> int:
     job = json.loads(Path("job.json").read_text())
     caps = job["caps"]
     t0 = time.time()
-    r = sh(["uv", "venv", "-q", "-p", "python3", str(VENV)])
-    r2 = sh(["uv", "pip", "install", "-q", "-p", str(VENV / "bin" / "python"), *job["packages"]])
-    if r.returncode or r2.returncode:
-        print("@@LCBOX-META " + json.dumps({"rc": -1, "error": "env setup failed", "stderr": (r.stderr + r2.stderr)[-2000:]}))
-        return 0
+    if job.get("use_image_python"):
+        # task image ships the scientific stack (no install, so the job needs no egress at all)
+        py, libroot = sys.executable, sys.prefix
+    else:
+        r = sh(["uv", "venv", "-q", "-p", "python3", str(VENV)])
+        r2 = sh(["uv", "pip", "install", "-q", "-p", str(VENV / "bin" / "python"), *job["packages"]])
+        if r.returncode or r2.returncode:
+            print("@@LCBOX-META " + json.dumps({"rc": -1, "error": "env setup failed",
+                                                "stderr": (r.stderr + r2.stderr)[-2000:]}))
+            return 0
+        py, libroot = str(VENV / "bin" / "python"), str(VENV)
     setup_s = time.time() - t0
     import socket  # egress self-check from the (unguarded) worker: is the job's network really cut?
     try:
@@ -99,11 +106,11 @@ def main() -> int:
         p.chmod(0o555 if p.is_dir() else 0o444)
     (RUN / "bundle").chmod(0o555)
     GUARD.mkdir()
-    (GUARD / "sitecustomize.py").write_text(SITECUSTOMIZE)
+    (GUARD / "sitecustomize.py").write_text(SITECUSTOMIZE.replace('_VENV = "/tmp/lcvenv"', f'_VENV = {libroot!r}'))
     before = snapshot(RUN / "out")
 
     t = str(caps["threads"])
-    env = {"PATH": f"{VENV}/bin:/usr/bin:/bin", "HOME": str(RUN / "out" / "scratch"), "LANG": "C.UTF-8",
+    env = {"PATH": f"{Path(py).parent}:/usr/bin:/bin", "HOME": str(RUN / "out" / "scratch"), "LANG": "C.UTF-8",
            "PYTHONPATH": str(GUARD), "MPLBACKEND": "Agg", "CUDA_VISIBLE_DEVICES": "", "OMP_NUM_THREADS": t,
            "OPENBLAS_NUM_THREADS": t, "MKL_NUM_THREADS": t, "NUMEXPR_NUM_THREADS": t, "PYTHONDONTWRITEBYTECODE": "1"}
 
@@ -117,7 +124,7 @@ def main() -> int:
     t1 = time.time()
     timed_out = False
     try:
-        p = subprocess.run([str(VENV / "bin" / "python"), "-s", job["script"], *job["args"]], cwd=RUN, env=env,
+        p = subprocess.run([py, "-s", job["script"], *job["args"]], cwd=RUN, env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, preexec_fn=limits,
                            timeout=caps["wall_seconds_per_call"])
         out, rc = p.stdout, p.returncode
@@ -153,7 +160,7 @@ def main() -> int:
         "rc": rc, "cpu_s": round(cpu, 3), "wall_s": round(wall, 3), "setup_s": round(setup_s, 1),
         "timed_out": timed_out, "peak_rss_kb": ru1.ru_maxrss, "changed": changed, "deleted": deleted,
         "return_too_big": too_big, "return_b64_bytes": len(blob), "guard_events": guard[:50],
-        "host_cpus": os.cpu_count(), "egress_check": egress}))
+        "host_cpus": os.cpu_count(), "egress_check": egress, "python": py}))
     return 0
 
 

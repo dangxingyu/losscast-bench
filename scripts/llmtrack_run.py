@@ -54,14 +54,26 @@ def main() -> int:
     ap.add_argument("--effort", default="high")
     ap.add_argument("--public", default="train,val", help="public splits in the bundle (train,val or train)")
     ap.add_argument("--claude", default="claude")
+    ap.add_argument("--data-dir", default=None, help="data root (default: the repo's data/)")
+    ap.add_argument("--link-public", action="store_true",
+                    help="hard-link public files (only with --data-dir pointing at a frozen snapshot)")
+    ap.add_argument("--sandbox-backend", default="local", choices=["local", "iris"], help="T1 sandbox backend")
+    ap.add_argument("--iris-task-image", default=None, help="Iris backend: task image with the scientific stack")
     ap.add_argument("--dry-run", action="store_true", help="build the session only")
     ap.add_argument("--cap-scale", type=float, default=1.0, help="scale wall/token caps (smoke tests only)")
+    ap.add_argument("--input-token-cap", type=int, default=None,
+                    help="override the input-token cap (incl. cache reads); recorded in meta.json caps")
     a = ap.parse_args()
 
     session = Path(a.session_root).resolve() / a.name
     t = json.loads(Path(a.targets).read_text())
+    extra = {"data_dir": Path(a.data_dir)} if a.data_dir else {}
     meta = build_session(session, a.tier, t["batches"][a.batch], public_splits=tuple(a.public.split(",")),
-                         request_prefix=f"b{a.batch}r", model=a.model)
+                         request_prefix=f"b{a.batch}r", model=a.model, sandbox_backend=a.sandbox_backend,
+                         link_public=a.link_public, iris_task_image=a.iris_task_image,
+                         sandbox_venv=os.environ.get("LOSSCAST_SANDBOX_VENV") or
+                         ("unused-iris-image" if a.sandbox_backend == "iris" else None),
+                         cap_overrides={"input_tokens": a.input_token_cap} if a.input_token_cap else None, **extra)
     pol = json.loads((session / "policy.json").read_text())
     if a.cap_scale != 1.0:
         for k in ("wall_seconds", "input_tokens", "output_tokens"):
@@ -91,6 +103,8 @@ def main() -> int:
            if not k.startswith(("CLAUDE_CODE_", "CLAUDECODE", "CLAUDE_EFFORT", "CLAUDE_PID"))}
     env["PATH"] = (str(session / "bin") + ":" if a.tier == "T1" else "") + "/usr/local/bin:/usr/bin:/bin:" + \
         str(Path(claude_bin).parent)
+    # one T1 call (Iris queueing + up to 5 min run) must not hit Claude Code's default 2-minute Bash timeout
+    env["BASH_DEFAULT_TIMEOUT_MS"] = env["BASH_MAX_TIMEOUT_MS"] = "600000"
     caps = pol["caps"]
     t0 = time.time()
     meta["start"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")

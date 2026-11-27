@@ -182,7 +182,9 @@ def run_local(pol, run, venv, script, args, per_call):
 
 # Iris backend configuration comes from the environment (no site defaults in the public repo):
 #   LOSSCAST_IRIS_CLI (path of the iris CLI), LOSSCAST_IRIS_CLUSTER (cluster name),
-#   LOSSCAST_IRIS_PYTHONPATH (optional, extra PYTHONPATH for the CLI).
+#   LOSSCAST_IRIS_PYTHONPATH (optional, extra PYTHONPATH for the CLI),
+#   LOSSCAST_IRIS_TASK_IMAGE (optional: a task image with numpy/scipy/scikit-learn/pandas preinstalled, e.g. a
+#   public Jupyter scipy-notebook image; then the worker installs nothing and the job runs with no egress at all).
 PACKAGES = ["numpy", "scipy", "scikit-learn", "pandas"]
 EGRESS = os.environ.get("LCBOX_EGRESS", "egress_policy_none")
 
@@ -215,13 +217,16 @@ def run_iris(session, pol, run, script, args, per_call, n):
     _tar_xz(run / "out", "out", jd / "out.tar.xz")
     shutil.copyfile(Path(__file__).parent / "sandbox_worker.py", jd / "sandbox_worker.py")
     wcaps = dict(caps, cpu_seconds_per_call=per_call)
+    image = pol.get("iris_task_image") or os.environ.get("LOSSCAST_IRIS_TASK_IMAGE")
     (jd / "job.json").write_text(json.dumps({"script": script, "args": args, "caps": wcaps,
-                                             "packages": PACKAGES, "max_return_b64": 8_000_000}))
+                                             "packages": PACKAGES, "use_image_python": bool(image),
+                                             "max_return_b64": 8_000_000}))
     name = f"losscast-llmtrack-{session.name}-{n:03d}-{int(time.time())}".lower()
     cmd = [iris_cli, "--cluster", cluster, "job", "run", "--no-sync", "--priority", "batch",
            "--secret-behavior", "isolate", "--enable-extra-resources", "--egress-policy", EGRESS, "--cpu", str(caps["threads"]),
            "--memory", f"{caps['memory_bytes'] // 1024**3 + 2}GB", "--disk", "10GB",
            "--timeout", str(caps["wall_seconds_per_call"] + 300), "--job-name", name,
+           *(["--task-image", image] if image else []),
            "--", "python3", "sandbox_worker.py"]
     env = dict(os.environ)
     if os.environ.get("LOSSCAST_IRIS_PYTHONPATH"):
