@@ -166,7 +166,7 @@ def build_session(session: Path, tier: str, target_ids: list[str], target_split:
                   request_prefix: str = "r", model: str = "", grid: str = "logged",
                   sandbox_venv: str | None = None, sandbox_backend: str = "local",
                   link_public: bool = False, iris_task_image: str | None = None,
-                  cap_overrides: dict | None = None) -> dict:
+                  cap_overrides: dict | None = None, exclude_public: str | None = None) -> dict:
     """link_public: hard-link public files instead of copying. Only for a frozen, read-only snapshot of the
     data (a separate copy, never the repo's data/ itself), so in-place repo edits cannot reach a session."""
     assert tier in ("T0", "T1"), tier
@@ -195,6 +195,9 @@ def build_session(session: Path, tier: str, target_ids: list[str], target_split:
             if not (rd / "config.json").exists():
                 continue
             cfg = json.loads((rd / "config.json").read_text())
+            if exclude_public and re.search(exclude_public, rd.name):
+                removed.append(f"{split}/{rd.name} (ablation)")
+                continue
             if rd.name in tcfg or run_prefix(rd.name) in t_prefix or any(
                     is_sibling(cfg, c) for c in t_sib.get(sibling_key(cfg), [])):
                 removed.append(f"{split}/{rd.name}")
@@ -291,6 +294,7 @@ def build_session(session: Path, tier: str, target_ids: list[str], target_split:
         "git_commit": _git_commit(), "task_sha256": _sha(bundle / "TASK.md"),
         "bundle_manifest_sha256": manifest.hexdigest(), "targets": requests, "target_split": target_split,
         "public_splits": list(public_splits), "n_public_runs": len(rows), "removed_from_public": removed,
+        "exclude_public": exclude_public,
         "caps": caps, "grid": grid, "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
     (session / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")

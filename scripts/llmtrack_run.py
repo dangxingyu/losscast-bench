@@ -61,6 +61,8 @@ def main() -> int:
     ap.add_argument("--iris-task-image", default=None, help="Iris backend: task image with the scientific stack")
     ap.add_argument("--dry-run", action="store_true", help="build the session only")
     ap.add_argument("--cap-scale", type=float, default=1.0, help="scale wall/token caps (smoke tests only)")
+    ap.add_argument("--exclude-public", default=None,
+                    help="regex on run ids: drop matching runs from the public pool (ablations; recorded in meta.json)")
     ap.add_argument("--input-token-cap", type=int, default=None,
                     help="override the input-token cap (incl. cache reads); recorded in meta.json caps")
     a = ap.parse_args()
@@ -73,7 +75,8 @@ def main() -> int:
                          link_public=a.link_public, iris_task_image=a.iris_task_image,
                          sandbox_venv=os.environ.get("LOSSCAST_SANDBOX_VENV") or
                          ("unused-iris-image" if a.sandbox_backend == "iris" else None),
-                         cap_overrides={"input_tokens": a.input_token_cap} if a.input_token_cap else None, **extra)
+                         cap_overrides={"input_tokens": a.input_token_cap} if a.input_token_cap else None,
+                         exclude_public=a.exclude_public, **extra)
     pol = json.loads((session / "policy.json").read_text())
     if a.cap_scale != 1.0:
         for k in ("wall_seconds", "input_tokens", "output_tokens"):
