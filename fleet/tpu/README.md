@@ -48,4 +48,6 @@ stratified 23.6B-token subset of the same nine components (same mix weights; lar
 source), copied with the Paloma eval caches to each TPU region under `$LOSSCAST_SUBSET_PREFIX`. Jobs with region
 "any" resolve their in-region bucket at start (`LOSSCAST_REGION_BUCKETS`) and keep checkpoints in-region.
 Runs record `data.dataset` = `nemotron_cc_mix` (full) or `nemotron_cc_mix_sub24b` (subset); config_id includes the
-data source, `meta.design_config_id` links a run to its design point.
+data source, `meta.design_config_id` links a run to its design point. Subset runs are family **A-MARIN-NCCS**:
+paired full-vs-subset runs (same config and seed) show 0.006-0.05 nats lower c4_en loss on the subset, beyond seed
+noise (block sampling is less diverse than document sampling), so the subset is a separate data source.

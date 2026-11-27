@@ -282,6 +282,13 @@ def fill(spec_dirs, dry=False):
     print(f"submitted {n_sub}; live now {total_live}; pools {json.dumps(occ)}")
 
 
+def family_of(spec):
+    """The stratified-subset data source is its own family (2026-11-27 03:00: paired full-vs-subset runs show the
+    subset 0.006-0.05 nats lower in c4_en loss at the same config and seed, beyond the seed spread)."""
+    fam = spec.get("family", "A-MARIN-NCC")
+    return fam + "S" if spec.get("data_mix") == SUB and fam == "A-MARIN-NCC" else fam
+
+
 def collect_done(st=None):
     """Collect curves of succeeded runs, assemble run dirs (public -> PUBLIC_OUT, hidden -> PRIVATE), validate."""
     st = st if st is not None else sync(verbose=False)
@@ -315,7 +322,7 @@ def collect_done(st=None):
         curve["marin_commit"] = (curve.get("LOSSCAST_START") or {}).get("marin_commit") or "7f11f92f2da1dccdce2e05d3dfdb9dc9c3627b78"
         out_root = PRIVATE if hidden else pub_out
         done = subprocess.run([sys.executable, str(HERE / "assemble.py"), r["spec"], str(cdir / f"{rid}.curve.json"),
-                               str(out_root), "--family", spec.get("family", "A-MARIN-NCC"),
+                               str(out_root), "--family", family_of(spec),
                                "--split", "hidden" if hidden else "public"], capture_output=True, text=True)
         line = (done.stdout.strip().splitlines() or [""])[-1]
         if done.returncode != 0 or "errors: []" not in line:
