@@ -55,7 +55,8 @@ POOLS = {
     "v5p-8": {"tpu": "v5p-8", "regions": ["us-central1", "us-east5"], "chips": 4, "peak": 459e12, "preemptible": True, "cap": 30, "pending_cap": 8, "pdp": 8, "data_mix": SUB},
     "v5p-16": {"tpu": "v5p-16", "regions": ["us-central1", "us-east5"], "chips": 8, "peak": 459e12, "preemptible": True, "cap": 15, "pending_cap": 4, "pdp": 8, "data_mix": SUB},
     "v5p-32": {"tpu": "v5p-32", "regions": ["us-central1", "us-east5"], "chips": 16, "peak": 459e12, "preemptible": True, "cap": 6, "pending_cap": 3, "pdp": 8, "data_mix": SUB},
-    "v6e-16": {"tpu": "v6e-16", "regions": ["us-east1", "us-east5", "europe-west4"], "chips": 16, "peak": 918e12, "preemptible": True, "cap": 6, "pending_cap": 3, "pdp": 4, "data_mix": SUB, "memory": "32GB"},
+    "v5p-64": {"tpu": "v5p-64", "regions": ["us-central1", "us-east5"], "chips": 32, "peak": 459e12, "preemptible": True, "cap": 4, "pending_cap": 2, "pdp": 8, "data_mix": SUB},
+    "v6e-16": {"tpu": "v6e-16", "regions": ["us-east1", "us-east5", "europe-west4"], "chips": 16, "peak": 918e12, "preemptible": True, "cap": 6, "pending_cap": 3, "pdp": 4, "data_mix": SUB, "memory": "40GB"},
     "v6e-8": {"tpu": "v6e-8", "regions": ["us-east1", "us-east5", "europe-west4"], "chips": 8, "peak": 918e12, "preemptible": True, "cap": 25, "pending_cap": 8, "pdp": 4, "data_mix": SUB},
     "v6e-4": {"tpu": "v6e-4", "regions": ["us-east1", "us-east5", "europe-west4"], "chips": 4, "peak": 918e12, "preemptible": True, "cap": 25, "pending_cap": 8, "pdp": 4, "data_mix": SUB},
     "v5e-8": {"tpu": "v5litepod-8", "regions": ["us-west4", "europe-west4"], "chips": 8, "peak": 197e12, "preemptible": True, "cap": 10, "pending_cap": 4, "pdp": 2, "data_mix": SUB},
@@ -101,7 +102,7 @@ def mfu(spec, pool):
         m *= 0.7
     gen = pool["tpu"].split("-")[0]
     m *= {"v5p": 1.6, "v4": 1.0}.get(gen, 1.0)  # measured 2026-11-26: v5p-8 0.17-0.19, v4-16 0.10 (d384)
-    return m * float(os.environ.get("LOSSCAST_MFU_SCALE", "1.0"))
+    return m * pool.get("mfu_scale", 1.0) * float(os.environ.get("LOSSCAST_MFU_SCALE", "1.0"))
 
 
 def est_hours(spec, pool):
@@ -217,6 +218,7 @@ def fill(spec_dirs, dry=False):
             rr = json.loads(line)
             n_prior[rr["run_id"]] = n_prior.get(rr["run_id"], 0) + 1
     n_sub = 0
+    todo = []
     for fl, path, spec in specs:
         if total_live >= S.MAX_LIVE:
             break
@@ -238,6 +240,8 @@ def fill(spec_dirs, dry=False):
                 continue
             if h > float(os.environ.get("LOSSCAST_MAX_HOURS", "6")):
                 continue
+            if fl < pool.get("min_flops", 0):
+                continue  # big slices are kept for big runs (small runs waste them: few sequences per chip)
             # spread over every pool with room: most free pending room first, then shorter wall time
             room = (pool["pending_cap"] - o["pending"]) / pool["pending_cap"]
             cands.append((-round(room, 1), h * (1 + 0.15 * pool["chips"] / 4), pname))
@@ -256,17 +260,25 @@ def fill(spec_dirs, dry=False):
             continue
         prior = n_prior.get(spec["run_id"], 0)
         suffix = f"r{prior}" if prior else ""
-        rc = S.submit(str(pp), live=live_rows, suffix=suffix)
+        todo.append((spec, s, pp, pname, path, suffix))
+        mix_of_config[spec.get("config_id")] = s.get("data_mix")
+        occ[pname]["live"] += 1; occ[pname]["pending"] += 1; total_live += 1
+    # submit in parallel (each `iris job run` packs and uploads the bundle: ~8 s, mostly waiting)
+    from concurrent.futures import ThreadPoolExecutor
+    S.make_bundle()
+    with ThreadPoolExecutor(int(os.environ.get("LOSSCAST_SUBMIT_THREADS", "6"))) as ex:
+        rcs = list(ex.map(lambda t: S.submit(str(t[2]), live=live_rows, suffix=t[5]), todo))
+    for (spec, s, pp, pname, path, suffix), rc in zip(todo, rcs):
         if rc == 0:
             st[spec["run_id"]] = {"job": S.PREFIX + spec["run_id"] + (f"-{suffix}" if suffix else ""), "pool": pname, "spec": str(pp), "src": path,
                                   "state": "pending", "submitted": time.time(), "est_hours": s["est_hours"],
                                   "split": spec.get("split_dir", "public"), "config_id": spec.get("config_id"),
                                   "data_mix": s.get("data_mix")}
-            mix_of_config[spec.get("config_id")] = s.get("data_mix")
-            occ[pname]["live"] += 1; occ[pname]["pending"] += 1; total_live += 1; n_sub += 1
-            save(st)
+            n_sub += 1
         else:
             print("submit failed", spec["run_id"], rc)
+            occ[pname]["live"] -= 1; occ[pname]["pending"] -= 1; total_live -= 1
+    save(st)
     print(f"submitted {n_sub}; live now {total_live}; pools {json.dumps(occ)}")
 
 
