@@ -578,7 +578,7 @@ def cycle(dry=False):
                 return c_end
             return c_end  # a pod may end in mid-block: checkpoints are in the store and the block resumes
         cards = p["ncards"] if p["warm"] else 0
-        target = cards + max(1, cards // 2) if p["warm"] else 1
+        target = cards + max(1, cards // 2) if p["warm"] else 0  # a pod gets its first block within a cycle of becoming warm
         while len(out_blocks) < target:
             hid_share = hidden_share(st)
             hidden = p["hw"] == "GB200" and hid_share < HIDDEN_FRAC
