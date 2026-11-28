@@ -40,6 +40,19 @@ def main():
         if rc:
             sys.exit(rc)
     t0 = time.time()
+    sync = [os.environ.get("MK_TOOLS_PY", ""), os.path.join(HERE, "store_sync.py")]
+    if not ready(need) and os.environ.get("LC_STORE") and sync[0]:  # the pools are kept in the store: fetch, do not rebuild
+        with open("/root/.lc_fetch.lock", "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            pf = os.open("/root/.lc_prep.lock", os.O_CREAT | os.O_WRONLY)
+            try:
+                fcntl.flock(pf, fcntl.LOCK_EX | fcntl.LOCK_NB)  # not while a prep_data.py is building them here
+                if not ready(need):
+                    rc = subprocess.call(sync + ["pool-get"])
+                    print(f"pod_init: pool-get rc={rc} after {time.time() - t0:.0f} s", flush=True)
+            except BlockingIOError:
+                pass
+            os.close(pf)
     while not ready(need):
         fd = os.open("/root/.lc_prep.lock", os.O_CREAT | os.O_WRONLY)
         try:
@@ -61,6 +74,9 @@ def main():
                 print(f"pod_init: waiting {time.time() - t0:.0f} s; prep: {tail[0][:120] if tail else '-'}", flush=True)
             except FileNotFoundError:
                 pass
+    if os.environ.get("LC_STORE") and sync[0] and ready("pool") and ready("legacy") and not os.path.exists("/root/.lc_pool_put"):
+        open("/root/.lc_pool_put", "w").close()  # keep the complete pool in the store (a no-op when it is there)
+        subprocess.Popen(sync + ["pool-put"], stdout=open("/root/logs/pool_put.log", "a"), stderr=subprocess.STDOUT)
     print(f"pod_init: {need} ready after {time.time() - t0:.0f} s", flush=True)
 
 

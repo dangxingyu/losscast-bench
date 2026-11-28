@@ -166,7 +166,7 @@ def pods():
             tmo = float(json.load(open(os.path.join(p, "run.json")))["pod"].get("timeout_s", 21600))
         except Exception:
             tmo = 21600.0
-        out[name] = dict(dir=p, warm=ps.get("state") == "warm", timeout_s=tmo, ncards=len(cards) if cards else 0,
+        out[name] = dict(dir=p, beat=ps.get("heartbeat_ts") or 0, warm=ps.get("state") == "warm", timeout_s=tmo, ncards=len(cards) if cards else 0,
                          req_cards=int(req.split("x")[-1]) if "x" in req else 1, hw=hw, epoch=ps.get("epoch"),
                          tasks=ps.get("tasks") or {}, state=ps.get("state"))
     return out
@@ -266,6 +266,9 @@ def write_run(b, src_tag):
     root = PUB if split == "public" else PRIV
     dst = os.path.join(root, rid)
     if os.path.exists(os.path.join(dst, "losses.json")):
+        old = json.load(open(os.path.join(dst, "meta.json")))
+        if old.get("created") == meta.get("created"):
+            return None  # the same copy, returned a second time (kept in the store)
         rep = os.path.join(root + "_replicates", f"{rid}__{src_tag}")  # same-seed re-run: keep aside
         os.makedirs(rep, exist_ok=True)
         for k, v in (("config", conf), ("losses", losses), ("evals", ev), ("meta", meta)):
@@ -330,13 +333,17 @@ def collect_block(st, blk, pod):
         if s == "already_collected":
             r.update(st="done")
         elif s == "checkpointed":
-            r.update(st="pending", hint=blk["pod"])
+            r.update(st="pending", hint=blk["pod"], ck_hw=blk["hw"])
+        elif s in ("busy_elsewhere", "claimed_elsewhere"):  # another (released) block runs it now
+            r.update(st="pending", hint=None, not_before=now() + 45 * 60)
         elif s == "failed":
             r["tries"] = r.get("tries", 0) + 1
             r.update(st="failed" if r["tries"] >= 3 else "pending", hint=None,
                      last=stat[rid].get("last", "")[:200])
         else:  # skipped / not reached / block lost
             r.update(st="pending", hint=None)
+            if blk.get("started_seen") and s != "skipped" and s != "stale":
+                r["ck_hw"] = blk["hw"]  # its checkpoint, if one was written, is in the store
     blk["done"] = True
     blk["rc"] = res.get("rc")
     blk["finished"] = res.get("finished_at")
@@ -355,6 +362,8 @@ def build_block(st, specs, prio, pod, hidden, minutes, cap=1e9):
     minutes = min(minutes, cap)
     pend = [rid for rid, r in st["runs"].items() if r.get("st") == "pending"]
     want_hidden = lambda s: s["split_hint"] == "hidden"
+    pend = [rid for rid in pend if st["runs"][rid].get("not_before", 0) < now()
+            and st["runs"][rid].get("ck_hw", hw) == hw]  # a checkpoint is only continued on the same kind of card
     cand = [rid for rid in pend if rid in specs and want_hidden(specs[rid]) == hidden
             and run_minutes(specs[rid], hw, calib, 1) * 1.2 + 4 <= cap]
     if hw == "H100":
@@ -363,7 +372,7 @@ def build_block(st, specs, prio, pod, hidden, minutes, cap=1e9):
     if not cand:
         return None
     # pod affinity first (checkpoints live there), then priority
-    cand.sort(key=lambda rid: (st["runs"][rid].get("hint") != pod["name"], prio[rid]))
+    cand.sort(key=lambda rid: (st["runs"][rid].get("hint") != pod["name"], "ck_hw" not in st["runs"][rid], prio[rid]))
     first = specs[cand[0]]
     cm0 = card_minutes(first, hw, calib)
     if cm0 > minutes * 0.6 or run_minutes(first, hw, calib, pack_k(first, hw)) > minutes * 1.3:
@@ -414,7 +423,9 @@ def launch(st, specs, pod, blk):
     b64 = base64.b64encode(raw).decode()
     st["seq"] += 1
     tag = f"b{st['seq']:05d}"
-    cmd = (f"(python3 engine/kill_runs.py --watch 3600 >/dev/null 2>&1 &); "
+    store = E.get("LOSSCAST_STORE_ROOT", "")
+    pre = f"export LC_STORE={store}; " if store else ""
+    cmd = (pre + f"(python3 engine/kill_runs.py --watch 3600 >/dev/null 2>&1 &); "
            f"echo {b64} | base64 -d > /root/{tag}.json.gz && python3 engine/pod_init.py {blk['need']} && "
            f"cd engine && /root/venv/bin/python run_queue.py /root/{tag}.json.gz --k {blk['k']} "
            f"--minutes {blk['minutes']}" + (f" --stale_after {blk['stale_after']:.0f}" if blk.get("stale_after") else "") +
@@ -535,7 +546,7 @@ def cycle(dry=False):
             collect_block(st, blk, pod)
         elif pod and not blk.get("released") and (
                 (blk.get("stale_after") and now() > blk["stale_after"] + 60 and not blk.get("started_seen"))
-                or (not pod["warm"] and now() - blk["launched"] > 150 * 60)
+                or (not pod["warm"] and now() - max(blk["launched"], pod["beat"]) > 40 * 60)
                 or (pod["state"] == "stopped" and not blk.get("started_seen"))):
             # queued on a pod that did not come up in time: its run_queue will refuse to start (stale_after),
             # so its specs can go elsewhere; a pod that stays down for 2.5 h loses its blocks too
@@ -543,6 +554,8 @@ def cycle(dry=False):
             for r in blk["rids"]:
                 if st["runs"][r].get("st") == "assigned":
                     st["runs"][r].update(st="pending")
+                    if blk.get("started_seen"):
+                        st["runs"][r]["ck_hw"] = blk["hw"]
             log(f"released {blk['pod']} {blk['eid']} (pod not warm)")
     recalibrate(st, specs)
     # 2. top up
@@ -563,8 +576,7 @@ def cycle(dry=False):
             c_end = (end - now()) / 60 - 12 - sum(b["minutes"] for b in out_blocks if not b.get("started_seen")) / max(1, p["ncards"]) if end else 1e9
             if not (p["warm"] and t_w):
                 return c_end
-            queued = sum(b["minutes"] for b in out_blocks if not b.get("started_seen")) / max(1, p["ncards"])
-            return min(c_end, (t_w + life - now()) / 60 - 10 - queued)
+            return c_end  # a pod may end in mid-block: checkpoints are in the store and the block resumes
         cards = p["ncards"] if p["warm"] else 0
         target = cards + max(1, cards // 2) if p["warm"] else 1
         while len(out_blocks) < target:

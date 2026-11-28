@@ -204,7 +204,7 @@ def fill(spec_dirs, dry=False):
             if spec["run_id"] in st:
                 continue
             specs.append((flops(spec), str(p), spec))
-    specs.sort(key=lambda x: x[0])
+    specs.sort(key=lambda x: (x[2].get("split_dir") != "private", x[0]))  # hidden first, then cost order
     mix_of_config = {}  # config_id -> data mix its placed seeds use (both seeds of a config share one data source)
     for r in st.values():
         if r.get("config_id") and r.get("data_mix"):
