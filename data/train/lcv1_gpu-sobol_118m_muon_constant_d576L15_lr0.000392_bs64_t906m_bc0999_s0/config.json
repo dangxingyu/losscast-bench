@@ -1,0 +1,68 @@
+{
+  "run_id": "lcv1_gpu-sobol_118m_muon_constant_d576L15_lr0.000392_bs64_t906m_bc0999_s0",
+  "family": "gpu-sobol",
+  "seed": 0,
+  "model": {
+    "arch": "transformer",
+    "n_layers": 15,
+    "d_model": 576,
+    "n_heads": 9,
+    "n_kv_heads": 9,
+    "head_dim": 64,
+    "d_ff": 1536,
+    "vocab_size": 50304,
+    "activation": "swiglu",
+    "norm_type": "rmsnorm",
+    "rope": true,
+    "rope_theta": 10000.0,
+    "tied_embeddings": false,
+    "qk_norm": false,
+    "init_std": 0.02
+  },
+  "optimizer": {
+    "name": "muon",
+    "lr": 0.000392,
+    "weight_decay": 0.127,
+    "beta1": 0.9,
+    "beta2": 0.95,
+    "eps": 1e-08,
+    "grad_clip": 1.0,
+    "mup": false,
+    "extra": {
+      "muon_momentum": 0.95
+    }
+  },
+  "data": {
+    "dataset": "dclm_baseline_1.0",
+    "tokenizer": "EleutherAI/gpt-neox-20b",
+    "seq_len": 1024,
+    "batch_tokens": 65536,
+    "tokens_total": 905969664,
+    "mix": null,
+    "eval_dataset": "dclm_heldout",
+    "eval_tokens": 2097152,
+    "other_eval_datasets": [
+      "c4_en"
+    ],
+    "data_order": "first 8589934592 tokens of the DCLM token stream cut into seq_len+1 windows, permuted with numpy seed=seed; step s uses windows [s*B,(s+1)*B)",
+    "train_pool_tokens": 8589934592
+  },
+  "schedule": {
+    "lr_schedule": "constant",
+    "warmup_steps": 1603,
+    "total_steps": 13824,
+    "cooldown_steps": 0,
+    "final_lr_ratio": 1.0
+  },
+  "eval_interval": 512,
+  "eval_every_tokens": 33554432,
+  "code_repo": "github.com/dangxingyu/losscast-bench (fleet/gpu)",
+  "config_id": "bc09999b12e0",
+  "code_commit": "1522a86c6d6aed3061930ea14319a788869a2b51",
+  "n_params": 117687744,
+  "n_params_nonembed": 59737536,
+  "hardware": "NVIDIA H100 80GB HBM3",
+  "precision": "bf16",
+  "dp_size": 1,
+  "tp_size": 1
+}
