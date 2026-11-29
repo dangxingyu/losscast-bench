@@ -1,0 +1,28 @@
+{
+ "family": "A-MARIN-NCCS",
+ "config_id": "f825df2239fe",
+ "seed": 0,
+ "split": "public",
+ "code_repo": "github.com/marin-community/marin",
+ "code_commit": "7f11f92f2da1dccdce2e05d3dfdb9dc9c3627b78",
+ "code_kind": "rewrite",
+ "fleet_code": "fleet/tpu/lc_train.py",
+ "hardware": "TPU v5litepod-8 (8 chips)",
+ "spec_run_id": "p1053-875b5d-s0",
+ "store_path": "$LOSSCAST_GCS_ROOT/public/p1053-875b5d-s0/",
+ "resumes": [],
+ "errors": [],
+ "reference": null,
+ "wall_seconds_last_attempt": 10684,
+ "chip_hours_last_attempt": 23.742,
+ "created": "2026-11-28T19:17:51-0800",
+ "missing_eval_steps": [],
+ "design": "A-MARIN-NCC-fleet",
+ "sobol_index": 1053,
+ "design_config_id": "875b5da16171",
+ "data_mix": "nemotron_sub",
+ "fleet_commit": "a81c10ef7b",
+ "notes": [
+  "step keys = optimizer updates completed; no step-0 eval (Levanter evaluates only after updates)"
+ ]
+}
