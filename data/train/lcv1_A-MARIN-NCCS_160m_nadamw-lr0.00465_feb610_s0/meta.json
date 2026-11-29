@@ -1,0 +1,49 @@
+{
+ "family": "A-MARIN-NCCS",
+ "config_id": "feb610b5709f",
+ "seed": 0,
+ "split": "public",
+ "code_repo": "github.com/marin-community/marin",
+ "code_commit": "7f11f92f2da1dccdce2e05d3dfdb9dc9c3627b78",
+ "code_kind": "rewrite",
+ "fleet_code": "fleet/tpu/lc_train.py",
+ "hardware": "TPU v6e-16 (16 chips)",
+ "spec_run_id": "p1352-298cab-s0",
+ "store_path": "$LOSSCAST_GCS_ROOT/public/p1352-298cab-s0/",
+ "resumes": [
+  {
+   "evals_before": 2,
+   "after_eval_step": 91
+  },
+  {
+   "evals_before": 8,
+   "after_eval_step": 367
+  },
+  {
+   "evals_before": 11,
+   "after_eval_step": 505
+  },
+  {
+   "evals_before": 22,
+   "after_eval_step": 965
+  },
+  {
+   "evals_before": 29,
+   "after_eval_step": 1333
+  }
+ ],
+ "errors": [],
+ "reference": null,
+ "wall_seconds_last_attempt": 1827,
+ "chip_hours_last_attempt": 8.121,
+ "created": "2026-11-28T18:27:56-0800",
+ "missing_eval_steps": [],
+ "design": "A-MARIN-NCC-fleet",
+ "sobol_index": 1352,
+ "design_config_id": "298cab24f099",
+ "data_mix": "nemotron_sub",
+ "fleet_commit": "a81c10ef7b",
+ "notes": [
+  "step keys = optimizer updates completed; no step-0 eval (Levanter evaluates only after updates)"
+ ]
+}
